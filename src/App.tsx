@@ -225,6 +225,10 @@ export default function App() {
   const [isDodging, setIsDodging] = useState<boolean>(false);
   const [pendingEnemyDamage, setPendingEnemyDamage] = useState<number>(0);
   const [showQte, setShowQte] = useState<boolean>(false);
+  // A battle epoch invalidates delayed callbacks from an earlier battle. The phase lock
+  // also prevents Play/Defend from being triggered during QTE, dodge, or resolution.
+  const battleEpochRef = useRef(0);
+  const battlePhaseRef = useRef<'ready' | 'qte' | 'resolution' | 'enemy-delay' | 'dodge'>('ready');
   const [screenShake, setScreenShake] = useState<boolean>(false);
   const [screenFlash, setScreenFlash] = useState<boolean>(false);
 
@@ -237,7 +241,9 @@ export default function App() {
   const triggerHeroAnimation = (anim: HeroAnimationState, text?: string | null, durationMs = 600) => {
     setHeroAnimState(anim);
     if (text) setHeroFloatingText(text);
+    const epoch = battleEpochRef.current;
     setTimeout(() => {
+      if (epoch !== battleEpochRef.current) return;
       setHeroAnimState('idle');
       if (text) setHeroFloatingText(null);
     }, durationMs);
@@ -246,7 +252,9 @@ export default function App() {
   const triggerBossAnimation = (anim: BossAnimationState, text?: string | null, durationMs = 600) => {
     setBossAnimState(anim);
     if (text) setBossFloatingText(text);
+    const epoch = battleEpochRef.current;
     setTimeout(() => {
+      if (epoch !== battleEpochRef.current) return;
       setBossAnimState('idle');
       if (text) setBossFloatingText(null);
     }, durationMs);
@@ -670,7 +678,7 @@ export default function App() {
     triggerHeroAnimation('crown', '🔺 QUAD ASCENSION!', 900);
     setState(prev => ({
       ...prev,
-      hp: 1000,
+      hp: prev.maxHp,
       energy: 5,
       faith: prev.faith + 100,
       log: '🔺 QUAD ASCENSION! Samantha + LOWKEY + ABADDON + BEASTIE = +75% all, full heal, 4000 DMG!',
@@ -682,6 +690,10 @@ export default function App() {
     soundEngine.click();
     soundEngine.verse();
     const boss = CHAPTER_BOSSES[ch] || CHAPTER_BOSSES[1];
+    battleEpochRef.current += 1;
+    battlePhaseRef.current = 'ready';
+    setShowQte(false);
+    setIsDodging(false);
     setState(prev => {
       const benjaminFaithBonus = 50; // Beastie leads OMEGA (+50 Faith)
       const brendaHpBonus = 100; // Brenda Blessing: +100 HP start of battle
@@ -713,11 +725,13 @@ export default function App() {
 
   // CARD SELECTION & PLAY
   const handleSelectCard = (id: string) => {
+    if (battlePhaseRef.current !== 'ready') return;
     soundEngine.click();
     setSelectedCardId(id);
   };
 
   const handlePlayCard = () => {
+    if (battlePhaseRef.current !== 'ready') return;
     if (!selectedCardId) {
       soundEngine.hurt();
       setState(prev => ({ ...prev, log: '⚠️ Tap a card from your hand first before playing!' }));
@@ -740,6 +754,7 @@ export default function App() {
 
     // If Philippians 4:13, trigger QuickTimeVerse for 3.5x shield shatter critical reflex!
     if (card.id === 'phil' || card.name.includes('Philippians')) {
+      battlePhaseRef.current = 'qte';
       setShowQte(true);
       return;
     }
@@ -748,6 +763,9 @@ export default function App() {
   };
 
   const executeCardPlay = (card: Card, isQteCritical: boolean) => {
+    if (isQteCritical && battlePhaseRef.current !== 'qte') return;
+    if (!isQteCritical && battlePhaseRef.current !== 'ready') return;
+    battlePhaseRef.current = 'resolution';
     setShowQte(false);
     triggerScreenShake();
 
@@ -862,7 +880,7 @@ export default function App() {
         revealsPhantasm = true;
         const hasSamanthaEquipped = prev.inventory.some(c => (c.name.includes('Samantha') || c.id === 'sam_asc') && c.equipped);
         if (hasSamanthaEquipped) {
-          partyHp = Math.min(1000, partyHp + 500);
+          partyHp = Math.min(prev.maxHp, partyHp + 500);
         }
         // Phantasm illuminated -> +50% DMG
         const phantasmBonus = 1.5;
@@ -924,7 +942,7 @@ export default function App() {
         const shatter = Math.min(bossShield, 400);
         bossShield = Math.max(0, bossShield - 400);
         if (bossShield === 0) shieldsShattered++;
-        partyHp = Math.min(1000, partyHp + 500);
+        partyHp = Math.min(prev.maxHp, partyHp + 500);
         teamShield += card.teamShield || 500;
         const actualDmg = Math.round(baseDmg);
         bossHp = Math.max(0, bossHp - actualDmg);
@@ -999,7 +1017,7 @@ export default function App() {
         crownsCount++;
         bossShield = 0;
         shieldsShattered++;
-        partyHp = 1000;
+        partyHp = prev.maxHp;
         bossHp = Math.max(0, bossHp - baseDmg);
         soundEngine.crown();
         log = `👑 MAY JESUS REIGN! VANNDIAMOND CROWN SHATTERS ALL SHIELDS (-${baseDmg} DMG) + HEALS PARTY FULL!`;
@@ -1047,7 +1065,7 @@ export default function App() {
         else soundEngine.strike();
 
         if (card.heals) {
-          partyHp = Math.min(1000, partyHp + card.heals + verse1Heal);
+          partyHp = Math.min(prev.maxHp, partyHp + card.heals + verse1Heal);
         }
 
         if (bossShield > 0) {
@@ -1163,13 +1181,18 @@ export default function App() {
       }
 
       if (!isBossBlocked) {
+        battlePhaseRef.current = 'enemy-delay';
+        const epoch = battleEpochRef.current;
         setTimeout(() => {
+          if (epoch !== battleEpochRef.current || battlePhaseRef.current !== 'enemy-delay') return;
           const boss = CHAPTER_BOSSES[prev.chapter] || CHAPTER_BOSSES[1];
           const incoming = Math.floor(Math.random() * 40) + boss.attackPower;
           setPendingEnemyDamage(incoming);
+          battlePhaseRef.current = 'dodge';
           setIsDodging(true);
         }, 700);
       } else {
+        battlePhaseRef.current = 'ready';
         if (isStunnedByThunder) {
           log += ' (Boss Stunned! Enemy attack skipped!)';
         } else {
@@ -1208,6 +1231,8 @@ export default function App() {
 
   // DEFEND ACTION
   const handleDefend = () => {
+    if (battlePhaseRef.current !== 'ready') return;
+    battlePhaseRef.current = 'resolution';
     soundEngine.shield();
     triggerHeroAnimation('dodge', '🛡️ DEFEND POISE!', 550);
     if (state.paralyzed && state.paralyzed > 0) {
@@ -1228,16 +1253,22 @@ export default function App() {
       log: '🛡️ DEFEND POISE: +2 Energy & +80 HP restored! Readying dodge reflex.',
     }));
 
+    battlePhaseRef.current = 'enemy-delay';
+    const epoch = battleEpochRef.current;
     setTimeout(() => {
+      if (epoch !== battleEpochRef.current || battlePhaseRef.current !== 'enemy-delay') return;
       const boss = CHAPTER_BOSSES[state.chapter] || CHAPTER_BOSSES[1];
       const incoming = Math.floor(Math.random() * 30) + Math.round(boss.attackPower * 0.7);
       setPendingEnemyDamage(incoming);
+      battlePhaseRef.current = 'dodge';
       setIsDodging(true);
     }, 600);
   };
 
   // DODGE RESOLUTION
   const handleDodgeComplete = (result: 'PERFECT' | 'GOOD' | 'MISS', finalDamage: number, energyBonus: number) => {
+    if (battlePhaseRef.current !== 'dodge') return;
+    battlePhaseRef.current = 'resolution';
     setIsDodging(false);
     triggerScreenShake();
 
@@ -1319,7 +1350,7 @@ export default function App() {
         log = '💀 The Fellowship sustained critical damage. Pray for strength and try again!';
         return {
           ...prev,
-          hp: 1000,
+          hp: prev.maxHp,
           bossHp: prev.bossMax,
           bossShield: prev.bossMaxShield,
           energy: 3,
@@ -1351,8 +1382,8 @@ export default function App() {
         log: `${log} (Turn ${newTurn})`,
       };
     });
+    battlePhaseRef.current = 'ready';
   };
-
   // PRAY FOR PREY
   const handlePray = () => {
     soundEngine.pray();
@@ -3079,10 +3110,14 @@ export default function App() {
                       const isCrownDisabled = c.id === 'crown' && state.crownUsed;
 
                       return (
-                        <div
+                        <button
+                          type="button"
                           key={c.id}
-                          onClick={() => !isCrownDisabled && handleSelectCard(c.id)}
-                          className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between select-none ${
+                          disabled={isCrownDisabled || battlePhaseRef.current !== 'ready'}
+                          aria-pressed={isSelected}
+                          aria-label={`Select ${c.name}, costs ${c.cost} energy and deals ${c.dmg} damage`}
+                          onClick={() => handleSelectCard(c.id)}
+                          className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between select-none ${
                             c.isLegendary
                               ? 'bg-gradient-to-br from-amber-950/80 via-yellow-950/60 to-purple-950/80 border-amber-400'
                               : 'bg-white text-slate-950 border-slate-200 hover:border-cyan-400'
@@ -3135,7 +3170,7 @@ export default function App() {
                               {c.sound.toUpperCase()} FX
                             </span>
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -3144,7 +3179,8 @@ export default function App() {
                   <div className="grid grid-cols-2 gap-2 mt-3 pt-2 border-t border-slate-800">
                     <button
                       onClick={handlePlayCard}
-                      disabled={!selectedCardId}
+                      disabled={!selectedCardId || battlePhaseRef.current !== 'ready'}
+                      aria-label="Play the selected scripture card"
                       className="py-3 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 disabled:opacity-40 text-black font-black text-xs sm:text-sm rounded-xl shadow-[0_0_15px_rgba(255,215,0,0.4)] transition cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       <Zap size={16} />
@@ -3160,6 +3196,8 @@ export default function App() {
 
                     <button
                       onClick={handleDefend}
+                      disabled={battlePhaseRef.current !== 'ready'}
+                      aria-label="Defend and restore two energy"
                       className="py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 text-black font-black text-xs sm:text-sm rounded-xl shadow-[0_0_15px_rgba(0,229,255,0.3)] transition cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       <Shield size={16} />
@@ -3481,10 +3519,12 @@ export default function App() {
       {showQte && (
         <QuickTimeVerse
           onSuccess={() => {
+            if (battlePhaseRef.current !== 'qte') return;
             const card = BATTLE_CARDS.find(c => c.id === selectedCardId);
             if (card) executeCardPlay(card, true);
           }}
           onExpire={() => {
+            if (battlePhaseRef.current !== 'qte') return;
             const card = BATTLE_CARDS.find(c => c.id === selectedCardId);
             if (card) executeCardPlay(card, false);
           }}
