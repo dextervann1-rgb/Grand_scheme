@@ -6,6 +6,9 @@
     color: #ffffff;
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   h1, h2, h3, .font-serif {
@@ -337,6 +340,17 @@ button:focus-visible {
 }
 button:disabled {
   cursor: not-allowed;
+}
+
+button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+@media (max-width: 640px) {
+  button {
+    min-height: 48px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

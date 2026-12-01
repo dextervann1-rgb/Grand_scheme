@@ -117,6 +117,8 @@ export interface GameState {
   bossMax: number;
   bossShield: number;
   bossMaxShield: number;
+  enemyIntent?: string;
+  enemyIntentDamage?: number;
   turn: number;
   combo: number;
   log: string;
@@ -164,5 +166,6 @@ export interface GameState {
   dailyStreakDay?: number;
   lightPassActive?: boolean;
   starterCrownUnlocked?: boolean;
+  lastRunGrade?: string;
   savedAt?: string;
 }

@@ -133,6 +133,8 @@ const DEFAULT_STATE: GameState = {
   bossMax: 3500,
   bossShield: 500,
   bossMaxShield: 500,
+  enemyIntent: 'WATCHFUL — choose a card or defend',
+  enemyIntentDamage: 0,
   turn: 1,
   combo: 0,
   log: '',
@@ -175,21 +177,50 @@ const DEFAULT_STATE: GameState = {
   dailyStreakDay: 1,
   lightPassActive: false,
   starterCrownUnlocked: false,
+  lastRunGrade: '',
   savedAt: new Date().toISOString(),
 };
+
+const LEGACY_CARD_IDS: Record<string, string> = { c1: 'phil', c2: 'conqueror', c3: 'eph' };
+
+function normalizeInventory(raw: unknown): Card[] {
+  if (!Array.isArray(raw)) return INITIAL_INVENTORY.map(card => ({ ...card }));
+  return raw
+    .filter((card): card is Card => Boolean(card && typeof card === 'object' && typeof (card as Card).id === 'string'))
+    .map(card => ({ ...card, equipped: card.equipped ?? false }));
+}
+
+function getBattleHand(inventory: Card[]): Card[] {
+  const equipped = inventory.filter(card => card.equipped !== false);
+  const hand = equipped.length > 0 ? equipped : inventory.slice(0, 3);
+  return hand.map(card => {
+    const canonicalId = LEGACY_CARD_IDS[card.id];
+    const base = canonicalId ? BATTLE_CARDS.find(candidate => candidate.id === canonicalId) : undefined;
+    return base ? { ...base, ...card, id: canonicalId } : card;
+  });
+}
+
+function getEnemyIntent(boss: EnemyBoss, turn: number, defended = false): { label: string; damage: number } {
+  const phase = turn % 3;
+  if (defended) return { label: 'GLOOM RIPOSTE — defend to soften the blow', damage: Math.round(boss.attackPower * 0.7) };
+  if (phase === 1) return { label: 'SHADOW SURGE — heavy incoming damage', damage: boss.attackPower + 40 };
+  if (phase === 2) return { label: 'VEIL PULSE — steady incoming damage', damage: boss.attackPower + 20 };
+  return { label: 'DARK HEART STRIKE — incoming damage', damage: boss.attackPower };
+}
 
 export default function App() {
   const [state, setState] = useState<GameState>(() => {
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved);
-        return { 
-          ...DEFAULT_STATE, 
-          ...parsed,
-          upgrades: parsed.upgrades || {},
-          unlockedNodes: parsed.unlockedNodes || [1, 2],
-          inventory: parsed.inventory && parsed.inventory.length > 0 ? parsed.inventory : INITIAL_INVENTORY,
+          const parsed = JSON.parse(saved);
+          const migratedInventory = normalizeInventory(parsed.inventory);
+          return {
+            ...DEFAULT_STATE,
+            ...parsed,
+            upgrades: parsed.upgrades || {},
+            unlockedNodes: parsed.unlockedNodes || [1, 2],
+            inventory: migratedInventory.length > 0 ? migratedInventory : INITIAL_INVENTORY.map(card => ({ ...card })),
           workflowTasks: parsed.workflowTasks && parsed.workflowTasks.length > 0 ? parsed.workflowTasks : DEFAULT_TASKS,
           overlordUnlocked: parsed.overlordUnlocked ?? false,
           tankTurns: parsed.tankTurns ?? 0,
@@ -205,14 +236,19 @@ export default function App() {
           bossRushProgress: parsed.bossRushProgress ?? 0,
           lastAdAt: parsed.lastAdAt ?? 0,
           tutorialCompleted: parsed.tutorialCompleted ?? false,
-          dailyStreakDay: parsed.dailyStreakDay ?? 1,
-        };
+            dailyStreakDay: parsed.dailyStreakDay ?? 1,
+            enemyIntent: parsed.enemyIntent || DEFAULT_STATE.enemyIntent,
+            enemyIntentDamage: parsed.enemyIntentDamage ?? 0,
+            lastRunGrade: parsed.lastRunGrade || '',
+          };
       }
     } catch {
       // fallback to default
     }
     return DEFAULT_STATE;
   });
+
+  const battleHand = getBattleHand(state.inventory || []);
 
   const [packResultText, setPackResultText] = useState<string | null>(null);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
@@ -289,10 +325,12 @@ export default function App() {
       const elapsed = Math.floor((Date.now() - (state.lastAdAt || 0)) / 1000);
       const rem = Math.max(0, 30 - elapsed);
       setAdCooldownSec(rem);
+      return rem;
     };
-    updateCooldown();
-    const timer = setInterval(updateCooldown, 1000);
-    return () => clearInterval(timer);
+    const remaining = updateCooldown();
+    if (remaining <= 0) return;
+    const timer = setTimeout(updateCooldown, 1000);
+    return () => clearTimeout(timer);
   }, [state.lastAdAt]);
 
   // Sync sound engine and voice narrator options
@@ -704,6 +742,8 @@ export default function App() {
         bossMax: boss.hp,
         bossShield: boss.shield,
         bossMaxShield: boss.shield,
+        enemyIntent: getEnemyIntent(boss, 1).label,
+        enemyIntentDamage: getEnemyIntent(boss, 1).damage,
         hp: 1000 + brendaHpBonus,
         maxHp: 1000 + brendaHpBonus,
         faith: prev.faith + benjaminFaithBonus,
@@ -737,7 +777,7 @@ export default function App() {
       setState(prev => ({ ...prev, log: '⚠️ Tap a card from your hand first before playing!' }));
       return;
     }
-    const card = (state.inventory && state.inventory.find(c => c.id === selectedCardId)) || BATTLE_CARDS.find(c => c.id === selectedCardId);
+    const card = getBattleHand(state.inventory || []).find(c => c.id === selectedCardId);
     if (!card) return;
 
     if (state.energy < card.cost) {
@@ -1108,6 +1148,7 @@ export default function App() {
           999999999,
           Math.round((prev.valuation * prev.momentum) + (prev.security * 25) + (verses * 500))
         );
+        const runGrade = prev.hp >= prev.maxHp * 0.75 && combo >= 4 ? 'S' : prev.hp >= prev.maxHp * 0.45 ? 'A' : 'B';
 
         // Add to leaderboard if qualified
         const newLeaderboard = [
@@ -1158,13 +1199,14 @@ export default function App() {
           phantasmUnlocked: isPhantasmBeaten,
           wins: (prev.wins || 0) + 1,
           bossRushProgress: Math.min(3, (prev.bossRushProgress || 0) + 1),
+          lastRunGrade: runGrade,
           verses,
           combo,
           log: prev.chapter === 2
-            ? `🏆 CHAPTER 2 PHANTASM DEFEATED! Phantasm Redeemed Playable Ascension UNLOCKED! +500 💎 Fragments! 1 John 4:4!`
+            ? `🏆 RUN GRADE ${runGrade}! CHAPTER 2 PHANTASM DEFEATED! Phantasm Redeemed Playable Ascension UNLOCKED! +500 💎 Fragments! 1 John 4:4!`
             : prev.chapter === 3
-            ? `🏆 CHAPTER 3 OVERLORD DEFEATED! Overlord Redeemed Playable Ascension UNLOCKED! +500 💎 Fragments! In Lumine Veritas!`
-            : `🏆 CHAPTER ${prev.chapter} BOSS SLAIN! +500 💎 Fragments Awarded! In Lumine Veritas!`,
+            ? `🏆 RUN GRADE ${runGrade}! CHAPTER 3 OVERLORD DEFEATED! Overlord Redeemed Playable Ascension UNLOCKED! +500 💎 Fragments! In Lumine Veritas!`
+            : `🏆 RUN GRADE ${runGrade}! CHAPTER ${prev.chapter} BOSS SLAIN! +500 💎 Fragments Awarded! In Lumine Veritas!`,
           missions: updatedMissions,
           achievements: achWithBoss,
           leaderboard: newLeaderboard,
@@ -1186,8 +1228,10 @@ export default function App() {
         setTimeout(() => {
           if (epoch !== battleEpochRef.current || battlePhaseRef.current !== 'enemy-delay') return;
           const boss = CHAPTER_BOSSES[prev.chapter] || CHAPTER_BOSSES[1];
-          const incoming = Math.floor(Math.random() * 40) + boss.attackPower;
+          const intent = getEnemyIntent(boss, prev.turn);
+          const incoming = Math.max(1, intent.damage + Math.floor(Math.random() * 16) - 8);
           setPendingEnemyDamage(incoming);
+          setState(current => ({ ...current, enemyIntent: intent.label, enemyIntentDamage: incoming }));
           battlePhaseRef.current = 'dodge';
           setIsDodging(true);
         }, 700);
@@ -1258,8 +1302,10 @@ export default function App() {
     setTimeout(() => {
       if (epoch !== battleEpochRef.current || battlePhaseRef.current !== 'enemy-delay') return;
       const boss = CHAPTER_BOSSES[state.chapter] || CHAPTER_BOSSES[1];
-      const incoming = Math.floor(Math.random() * 30) + Math.round(boss.attackPower * 0.7);
+      const intent = getEnemyIntent(boss, state.turn, true);
+      const incoming = Math.max(1, intent.damage + Math.floor(Math.random() * 10) - 5);
       setPendingEnemyDamage(incoming);
+      setState(current => ({ ...current, enemyIntent: intent.label, enemyIntentDamage: incoming }));
       battlePhaseRef.current = 'dodge';
       setIsDodging(true);
     }, 600);
@@ -2751,8 +2797,8 @@ export default function App() {
               <ComboMultiplierBadge 
                 combo={state.combo}
                 multiplier={1.0 + Math.min(2.0, Math.max(0, state.combo - 1) * 0.25)}
-                selectedCardDamage={BATTLE_CARDS.find(c => c.id === selectedCardId)?.dmg || null}
-                selectedCardName={BATTLE_CARDS.find(c => c.id === selectedCardId)?.name || null}
+                selectedCardDamage={battleHand.find(c => c.id === selectedCardId)?.dmg || null}
+                selectedCardName={battleHand.find(c => c.id === selectedCardId)?.name || null}
               />
             </div>
 
@@ -2921,6 +2967,10 @@ export default function App() {
                     <span className="text-slate-400">
                       {state.crownUsed ? '👑 Crown Expended' : '👑 Crown Ready'}
                     </span>
+                  </div>
+                  <div role="status" aria-live="polite" className="mt-2 rounded-xl border border-red-500/40 bg-red-950/30 px-3 py-2 text-[10px] font-mono text-red-200">
+                    <span className="font-black text-red-300">ENEMY INTENT:</span> {state.enemyIntent || 'WATCHFUL'}
+                    {state.enemyIntentDamage ? <span className="ml-2 text-amber-200">~{state.enemyIntentDamage} DMG</span> : null}
                   </div>
                 </div>
 
@@ -3105,7 +3155,7 @@ export default function App() {
 
                   {/* Cards Grid */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[380px] overflow-y-auto pr-1">
-                    {BATTLE_CARDS.map((c) => {
+                    {battleHand.map((c) => {
                       const isSelected = selectedCardId === c.id;
                       const isCrownDisabled = c.id === 'crown' && state.crownUsed;
 
@@ -3186,10 +3236,10 @@ export default function App() {
                       <Zap size={16} />
                       <span>
                         PLAY SELECTED
-                        {selectedCardId && (
-                          <span className="ml-1 opacity-90 font-mono text-[11px]">
-                            ({Math.round((BATTLE_CARDS.find(c => c.id === selectedCardId)?.dmg || 0) * (1.0 + Math.min(2.0, Math.max(0, state.combo - 1) * 0.25)))} DMG)
-                          </span>
+                            {selectedCardId && (
+                              <span className="ml-1 opacity-90 font-mono text-[11px]">
+                            ({Math.round((battleHand.find(c => c.id === selectedCardId)?.dmg || 0) * (1.0 + Math.min(2.0, Math.max(0, state.combo - 1) * 0.25)))} DMG)
+                              </span>
                         )}
                       </span>
                     </button>
@@ -3520,12 +3570,12 @@ export default function App() {
         <QuickTimeVerse
           onSuccess={() => {
             if (battlePhaseRef.current !== 'qte') return;
-            const card = BATTLE_CARDS.find(c => c.id === selectedCardId);
+            const card = battleHand.find(c => c.id === selectedCardId);
             if (card) executeCardPlay(card, true);
           }}
           onExpire={() => {
             if (battlePhaseRef.current !== 'qte') return;
-            const card = BATTLE_CARDS.find(c => c.id === selectedCardId);
+            const card = battleHand.find(c => c.id === selectedCardId);
             if (card) executeCardPlay(card, false);
           }}
         />
