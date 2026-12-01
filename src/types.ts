@@ -50,6 +50,7 @@ export interface Card {
   equipped?: boolean;
   teamShield?: number;
   ability?: string;
+  effectTag?: 'ward' | 'lance' | 'rally';
   isAscension?: boolean;
   image?: string;
 }
@@ -150,6 +151,9 @@ export interface GameState {
   tankTurns?: number;
   phantasmUnlocked?: boolean;
   stealthTurns?: number;
+  teamShield?: number;
+  armorTurns?: number;
+  radiantTurns?: number;
   playerId?: string;
   devMode?: boolean;
   haptics?: boolean;

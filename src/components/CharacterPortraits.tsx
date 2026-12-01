@@ -68,7 +68,7 @@ export const AppIconBadge: React.FC<{
  * Real Crowned Samantha Photo Portrait
  * Real Photo with burgundy-red hair, tattooed arm, white + gold armor, VannDiamond Crown of Light, JUDGES 5:21
  */
-export type HeroAnimationState = 'idle' | 'attack' | 'damage' | 'dodge' | 'crown';
+export type HeroAnimationState = 'idle' | 'attack' | 'damage' | 'dodge' | 'crown' | 'ward' | 'radiance';
 export type BossAnimationState = 'idle' | 'attack' | 'damage';
 
 /**
@@ -107,6 +107,8 @@ export const SamanthaCrownedPortrait: React.FC<{
     animationState === 'damage' ? 'sprite-hero-damage' :
     animationState === 'dodge' ? 'sprite-hero-dodge' :
     animationState === 'crown' ? 'sprite-hero-crown' :
+    animationState === 'ward' ? 'sprite-hero-ward' :
+    animationState === 'radiance' ? 'sprite-hero-radiance' :
     (animated && size !== 'xs' ? 'sprite-hero-idle' : '');
 
   return (

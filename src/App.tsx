@@ -162,6 +162,9 @@ const DEFAULT_STATE: GameState = {
   tankTurns: 0,
   phantasmUnlocked: false,
   stealthTurns: 0,
+  teamShield: 0,
+  armorTurns: 0,
+  radiantTurns: 0,
   playerId: 'CF-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
   devMode: false,
   haptics: true,
@@ -192,6 +195,9 @@ export default function App() {
           tankTurns: parsed.tankTurns ?? 0,
           phantasmUnlocked: parsed.phantasmUnlocked ?? false,
           stealthTurns: parsed.stealthTurns ?? 0,
+          teamShield: parsed.teamShield ?? 0,
+          armorTurns: parsed.armorTurns ?? 0,
+          radiantTurns: parsed.radiantTurns ?? 0,
           playerId: parsed.playerId || DEFAULT_STATE.playerId,
           devMode: parsed.devMode ?? false,
           haptics: parsed.haptics ?? true,
@@ -694,6 +700,9 @@ export default function App() {
         turn: 1,
         verses: 0,
         combo: 0,
+        teamShield: 0,
+        armorTurns: 0,
+        radiantTurns: 0,
         crownUsed: false,
         log: `⚔️ Entering Chapter ${ch} Arena! ${boss.name} looms. 💖 Brenda Blessing active (+100 HP)! 👑 Benjamin Blessing active (+50 Faith)!`,
         screen: 'battle',
@@ -754,6 +763,9 @@ export default function App() {
       let log = '';
       let shieldsShattered = prev.shieldsShatteredCount;
       let crownsCount = prev.crownsUsedCount;
+      let teamShield = prev.teamShield || 0;
+      let armorTurns = prev.armorTurns || 0;
+      let radiantTurns = prev.radiantTurns || 0;
 
       const activeUpgrades = prev.upgrades || {};
       const beastie1Bonus = (activeUpgrades['beastie1'] || 0) * 50;
@@ -765,6 +777,7 @@ export default function App() {
       if (card.id === 'phil' || card.name.includes('Philippians')) cardDamage += beastie1Bonus;
       if (card.id === 'burn' || card.name.includes('Aura')) cardDamage += beastie2Bonus;
       if (card.id === 'crown') cardDamage = Math.round((cardDamage + 600) * sam2Bonus);
+      if (radiantTurns > 0 && card.id !== 'sam_rally') cardDamage = Math.round(cardDamage * 1.25);
 
       let baseDmg = Math.round(cardDamage * (card.mult || 1.0) * comboMultiplier);
       let isStunnedByThunder = false;
@@ -866,11 +879,53 @@ export default function App() {
         if (narrateVerses) {
           voiceNarrator.speak("Mark 3:17! Boanerges! Sons of Thunder! Thunder reveal!");
         }
+      } else if (card.id === 'sam_aegis') {
+        const actualDmg = Math.round(baseDmg);
+        const absorbed = Math.min(bossShield, actualDmg);
+        bossShield -= absorbed;
+        bossHp = Math.max(0, bossHp - (actualDmg - absorbed));
+        teamShield += card.teamShield || 220;
+        armorTurns = 2;
+        partyHp = Math.min(prev.maxHp, partyHp + 80);
+        if (bossShield === 0 && absorbed > 0) shieldsShattered++;
+        soundEngine.shield();
+        log = `👑 CROWNED AEGIS! -${actualDmg} DMG, +${card.teamShield || 220} TEAM BARRIER, +30% ARMOR for 2 turns, +80 HP!`;
+        triggerHeroAnimation('ward', '👑 AEGIS WARD!', 950);
+        triggerBossAnimation('damage', `🛡️ -${actualDmg} DMG!`, 750);
+        triggerScreenFlash();
+      } else if (card.id === 'sam_lance') {
+        const actualDmg = Math.round(baseDmg);
+        const shieldPierce = Math.min(bossShield, Math.ceil(actualDmg * 0.5));
+        bossShield = Math.max(0, bossShield - shieldPierce);
+        const heartDamage = actualDmg - shieldPierce;
+        bossHp = Math.max(0, bossHp - heartDamage);
+        radiantTurns = Math.max(radiantTurns, 1);
+        if (bossShield === 0 && shieldPierce > 0) shieldsShattered++;
+        soundEngine.crown();
+        log = `⚔️ WARDEN LANCE! -${shieldPierce} SHIELD / -${heartDamage} HEART DMG! 50% GLOOM PIERCE — next light card empowered!`;
+        triggerHeroAnimation('radiance', '⚔️ WARDEN LANCE!', 900);
+        triggerBossAnimation('damage', `⚔️ -${heartDamage} HEART!`, 800);
+        triggerScreenFlash();
+        triggerScreenShake();
+      } else if (card.id === 'sam_rally') {
+        const actualDmg = Math.round(baseDmg);
+        const absorbed = Math.min(bossShield, actualDmg);
+        bossShield -= absorbed;
+        bossHp = Math.max(0, bossHp - (actualDmg - absorbed));
+        partyHp = Math.min(prev.maxHp, partyHp + (card.heals || 250));
+        teamShield += card.teamShield || 300;
+        radiantTurns = 3;
+        soundEngine.verse(verses);
+        log = `✨ QUEEN'S RALLY! -${actualDmg} DMG, +${card.heals || 250} HP, +${card.teamShield || 300} TEAM BARRIER, RADIANCE x3!`;
+        triggerHeroAnimation('radiance', '✨ QUEEN’S RALLY!', 950);
+        triggerBossAnimation('damage', `✨ -${actualDmg} DMG!`, 750);
+        triggerScreenFlash();
       } else if (card.name.includes('Samantha') || card.id === 'sam_asc') {
         const shatter = Math.min(bossShield, 400);
         bossShield = Math.max(0, bossShield - 400);
         if (bossShield === 0) shieldsShattered++;
         partyHp = Math.min(1000, partyHp + 500);
+        teamShield += card.teamShield || 500;
         const actualDmg = Math.round(baseDmg);
         bossHp = Math.max(0, bossHp - actualDmg);
         soundEngine.crown();
@@ -1141,6 +1196,9 @@ export default function App() {
         ccCleanse: cleansesCc || prev.ccCleanse,
         tankTurns,
         stealthTurns,
+        teamShield,
+        armorTurns,
+        radiantTurns,
         log,
       };
     });
@@ -1196,9 +1254,26 @@ export default function App() {
 
     setState(prev => {
       let finalTakenDamage = finalDamage;
+      let remainingTeamShield = prev.teamShield || 0;
+      let remainingArmorTurns = prev.armorTurns || 0;
+      const remainingRadiantTurns = Math.max(0, (prev.radiantTurns || 0) - 1);
       let remainingStealthTurns = prev.stealthTurns || 0;
       let remainingTankTurns = prev.tankTurns || 0;
       let defenseMsg = '';
+
+      if (finalTakenDamage > 0 && remainingTeamShield > 0) {
+        const barrierAbsorbed = Math.min(remainingTeamShield, finalTakenDamage);
+        remainingTeamShield -= barrierAbsorbed;
+        finalTakenDamage -= barrierAbsorbed;
+        defenseMsg += ` (Crowned barrier absorbed ${barrierAbsorbed} DMG!)`;
+      }
+
+      if (finalTakenDamage > 0 && remainingArmorTurns > 0) {
+        const beforeArmor = finalTakenDamage;
+        finalTakenDamage = Math.round(finalTakenDamage * 0.7);
+        remainingArmorTurns = Math.max(0, remainingArmorTurns - 1);
+        defenseMsg += ` (Aegis armor reduced ${beforeArmor - finalTakenDamage} DMG!)`;
+      }
 
       if (finalTakenDamage > 0 && remainingStealthTurns > 0) {
         finalTakenDamage = 0;
@@ -1252,6 +1327,9 @@ export default function App() {
           turn: 1,
           tankTurns: 0,
           stealthTurns: 0,
+          teamShield: 0,
+          armorTurns: 0,
+          radiantTurns: 0,
           log,
         };
       }
@@ -1264,6 +1342,9 @@ export default function App() {
         combo: newCombo,
         tankTurns: remainingTankTurns,
         stealthTurns: remainingStealthTurns,
+        teamShield: remainingTeamShield,
+        armorTurns: remainingArmorTurns,
+        radiantTurns: remainingRadiantTurns,
         perfectDodgesCount: perfectCount,
         missions: updatedMissions,
         achievements: updatedAch,
@@ -2863,12 +2944,16 @@ export default function App() {
                           heroAnimState === 'damage' ? 'border-red-500 shadow-[0_0_25px_rgba(239,68,68,0.85)]' :
                           heroAnimState === 'crown' ? 'border-amber-300 shadow-[0_0_35px_rgba(255,215,0,0.9)]' :
                           heroAnimState === 'dodge' ? 'border-cyan-400 shadow-[0_0_25px_rgba(0,229,255,0.85)]' :
+                          heroAnimState === 'ward' ? 'border-cyan-300 shadow-[0_0_35px_rgba(34,211,238,0.9)]' :
+                          heroAnimState === 'radiance' ? 'border-yellow-200 shadow-[0_0_40px_rgba(253,224,71,0.95)]' :
                           'border-amber-400 shadow-[0_0_15px_rgba(255,215,0,0.5)]'
                         } shrink-0 bg-black cursor-pointer hover:scale-105 transition-all relative ${
                           heroAnimState === 'attack' ? 'sprite-hero-attack' :
                           heroAnimState === 'damage' ? 'sprite-hero-damage' :
                           heroAnimState === 'dodge' ? 'sprite-hero-dodge' :
                           heroAnimState === 'crown' ? 'sprite-hero-crown' :
+                          heroAnimState === 'ward' ? 'sprite-hero-ward' :
+                          heroAnimState === 'radiance' ? 'sprite-hero-radiance' :
                           'sprite-hero-idle'
                         }`}
                         title="Samantha Crowned - Real Photo (Tap to view full)"
@@ -2894,6 +2979,12 @@ export default function App() {
                         )}
                         {heroAnimState === 'attack' && (
                           <div className="absolute inset-0 bg-radial from-amber-400/40 via-cyan-400/20 to-transparent pointer-events-none z-20 animate-pulse" />
+                        )}
+                        {heroAnimState === 'ward' && (
+                          <div className="absolute inset-0 border-4 border-cyan-300 bg-cyan-300/25 pointer-events-none z-20 animate-pulse" />
+                        )}
+                        {heroAnimState === 'radiance' && (
+                          <div className="absolute inset-0 bg-radial from-yellow-200/70 via-amber-400/30 to-transparent pointer-events-none z-20 animate-ping" />
                         )}
 
                         <img 
@@ -2950,6 +3041,23 @@ export default function App() {
                     <span className="bg-slate-900 border border-slate-700 px-2 py-0.5 rounded text-slate-300">
                       Verses: {state.verses}
                     </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-2 text-[10px] font-mono font-black">
+                    {(state.teamShield || 0) > 0 && (
+                      <span className="px-2 py-1 rounded-lg bg-cyan-950/80 border border-cyan-400/70 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.35)]">
+                        🛡️ CROWNED BARRIER {state.teamShield || 0}
+                      </span>
+                    )}
+                    {(state.armorTurns || 0) > 0 && (
+                      <span className="px-2 py-1 rounded-lg bg-blue-950/80 border border-blue-400/70 text-blue-200">
+                        ⚔️ AEGIS ARMOR {state.armorTurns || 0}T
+                      </span>
+                    )}
+                    {(state.radiantTurns || 0) > 0 && (
+                      <span className="px-2 py-1 rounded-lg bg-amber-950/80 border border-amber-300/70 text-amber-200 shadow-[0_0_12px_rgba(253,224,71,0.35)] animate-pulse">
+                        ✨ RADIANCE +25% ({state.radiantTurns || 0}T)
+                      </span>
+                    )}
                   </div>
                 </div>
 
