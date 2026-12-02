@@ -83,7 +83,7 @@ export const SettingsScreenView: React.FC<SettingsScreenViewProps> = ({
     soundEngine.shatter();
     onDeleteAllData();
     setDeleteInput('');
-    setDeleteMsg('✅ All local save data erased cleanly. Email privacy@christfire.game for cloud deletion inquiries.');
+    setDeleteMsg('✅ All local save data erased cleanly. No cloud profile is connected in this demo.');
   };
 
   return (
@@ -137,7 +137,7 @@ export const SettingsScreenView: React.FC<SettingsScreenViewProps> = ({
         {/* Cloud & Local Save Info */}
         <div className="bg-[#0A0F22] border border-cyan-500/30 rounded-xl p-3 text-xs text-slate-300 leading-relaxed">
           <p className="m-0">
-            <b className="text-cyan-300">Cloud Save Status:</b> Local auto-save active + JSON Export/Import backup. Firebase Auth + Firestore cloud sync hook is ready when enabled in Android Studio.
+            <b className="text-cyan-300">Local Save Status:</b> Auto-save is active in this browser, with JSON Export/Import backup. Cloud sync is not connected in this demo.
           </p>
           {state.savedAt && (
             <p className="text-[10px] text-slate-400 font-mono mt-1 mb-0">

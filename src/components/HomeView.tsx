@@ -136,9 +136,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <div className="bg-[#0A0F22] border border-emerald-500/40 rounded-xl p-3.5 text-xs text-slate-300 space-y-1.5 leading-relaxed">
               <p className="m-0"><b className="text-red-400">🔴 FIX 1 — Dev Tabs Gated:</b> BFF Console / Workflow / AAB tabs hidden in Production. Toggle at top = Dex only. Play Store build ships PRODUCTION ON.</p>
-              <p className="m-0"><b className="text-red-400">🔴 FIX 2 — Saves Don&apos;t Vanish:</b> Fragments + Inventory + Unlocks + Wins save on EVERY change. Export / Import JSON in Settings. Firebase hook ready.</p>
-              <p className="m-0"><b className="text-red-400">🔴 FIX 3 — Billing Ready:</b> Starter Crown Bundle + 1000 Fragments + Light Pass wired to Play Billing hook.</p>
-              <p className="m-0"><b className="text-emerald-400">🟢 NEW — Rewarded Ads:</b> Watch Ad → +50 Fragments (30s cooldown). AdMob hook ready.</p>
+              <p className="m-0"><b className="text-red-400">🔴 FIX 2 — Saves Don&apos;t Vanish:</b> Fragments + Inventory + Unlocks + Wins save locally on every change. Export / Import JSON in Settings. Cloud sync is not connected.</p>
+              <p className="m-0"><b className="text-red-400">🔴 FIX 3 — Billing Demo:</b> Starter Crown Bundle + 1000 Fragments + Light Pass simulate locally; native Play Billing is not connected.</p>
+              <p className="m-0"><b className="text-emerald-400">🟢 NEW — Local Demo Reward:</b> Simulate a +50 Fragment reward (30s cooldown). Native ads are not connected.</p>
               <p className="m-0"><b className="text-emerald-400">🟢 NEW — Daily Login &amp; Tutorial:</b> Day 1–7 streak (+25 to +200) &amp; 3-step onboarding (+100) in Daily tab.</p>
               <p className="m-0"><b className="text-emerald-400">🟢 NEW — Boss Rush &amp; Settings:</b> Beat 3 bosses in a row → +500 + Gold Pack. Full Sound, Haptics, Privacy &amp; Data Deletion.</p>
               <p className="m-0 pt-1 border-t border-slate-800 text-amber-300 font-semibold">

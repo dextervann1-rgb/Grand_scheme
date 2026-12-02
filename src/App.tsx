@@ -101,6 +101,8 @@ import {
 } from 'lucide-react';
 
 const LOCAL_STORAGE_KEY = 'christfire_omega_v10_save';
+const SAVE_SCHEMA_VERSION = 1;
+type PersistenceStatus = 'new' | 'saved' | 'unavailable' | 'invalid';
 
 const DEFAULT_TASKS = [
   "✅ CF-001 Samantha — DONE v10.1",
@@ -190,6 +192,21 @@ function normalizeInventory(raw: unknown): Card[] {
     .map(card => ({ ...card, equipped: card.equipped ?? false }));
 }
 
+function readPersistedState(): Partial<GameState> | null {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const candidate = parsed as Record<string, unknown>;
+    if (candidate.schemaVersion !== undefined && candidate.schemaVersion !== SAVE_SCHEMA_VERSION) return null;
+    if (typeof candidate.screen !== 'string' || typeof candidate.fragments !== 'number' || !Number.isFinite(candidate.fragments) || candidate.fragments < 0 || candidate.fragments > 1_000_000_000 || !Array.isArray(candidate.inventory)) return null;
+    return candidate as Partial<GameState>;
+  } catch {
+    return null;
+  }
+}
+
 function getBattleHand(inventory: Card[]): Card[] {
   const equipped = inventory.filter(card => card.equipped !== false);
   const hand = equipped.length > 0 ? equipped : inventory.slice(0, 3);
@@ -211,9 +228,8 @@ function getEnemyIntent(boss: EnemyBoss, turn: number, defended = false): { labe
 export default function App() {
   const [state, setState] = useState<GameState>(() => {
     try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (saved) {
-          const parsed = JSON.parse(saved);
+      const parsed = readPersistedState();
+      if (parsed) {
           const migratedInventory = normalizeInventory(parsed.inventory);
           return {
             ...DEFAULT_STATE,
@@ -256,6 +272,7 @@ export default function App() {
   const [adCooldownSec, setAdCooldownSec] = useState<number>(0);
   const [dailyMessage, setDailyMessage] = useState<string | null>(null);
   const [tutorialMessage, setTutorialMessage] = useState<string | null>(null);
+  const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>('new');
 
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [isDodging, setIsDodging] = useState<boolean>(false);
@@ -313,10 +330,11 @@ export default function App() {
     try {
       localStorage.setItem(
         LOCAL_STORAGE_KEY,
-        JSON.stringify({ ...state, savedAt: new Date().toISOString() })
+        JSON.stringify({ ...state, schemaVersion: SAVE_SCHEMA_VERSION, savedAt: new Date().toISOString() })
       );
+      setPersistenceStatus('saved');
     } catch {
-      // ignore
+      setPersistenceStatus('unavailable');
     }
   }, [state]);
 
@@ -1484,13 +1502,13 @@ export default function App() {
 
     if (product === 'fragments_1000') {
       setState(prev => ({ ...prev, fragments: prev.fragments + 1000, log: '💎 Play Billing: +1,000 Fragments added!' }));
-      setBillingMsg(`🛒 Play Billing Hook (${product} • $${price.toFixed(2)}): +1,000 Fragments added (Preview Sim). In Play AAB: Opens Google Play Billing.`);
+      setBillingMsg(`🧪 Local purchase demo (${product} • $${price.toFixed(2)}): +1,000 Fragments added. Native Play Billing is not connected in this build.`);
     } else if (product === 'starter_crown_bundle') {
       setState(prev => ({ ...prev, fragments: prev.fragments + 500, starterCrownUnlocked: true, log: '👑 Starter Crown Bundle unlocked! +500 Fragments!' }));
-      setBillingMsg(`🛒 Play Billing Hook (${product} • $${price.toFixed(2)}): +500 Fragments + Crown Starter perk added (Preview Sim). In Play AAB: Opens Google Play Billing.`);
+      setBillingMsg(`🧪 Local purchase demo (${product} • $${price.toFixed(2)}): +500 Fragments + Crown perk added. Native Play Billing is not connected in this build.`);
     } else {
       setState(prev => ({ ...prev, fragments: prev.fragments + 250, lightPassActive: true, log: '🎫 Light Pass activated! +250 Fragments bonus!' }));
-      setBillingMsg(`🛒 Play Billing Hook (${product} • $${price.toFixed(2)}/mo): Light Pass activated + 250 Fragments (Preview Sim). In Play AAB: Opens Google Play Billing.`);
+      setBillingMsg(`🧪 Local purchase demo (${product} • $${price.toFixed(2)}/mo): Light Pass + 250 Fragments added. Native Play Billing is not connected in this build.`);
     }
   };
 
@@ -1501,7 +1519,7 @@ export default function App() {
     if (elapsed < 30) {
       const rem = 30 - elapsed;
       soundEngine.hurt();
-      setAdMsg(`⏳ Ad cooldown — wait ${rem}s before watching another rewarded ad.`);
+      setAdMsg(`⏳ Demo reward cooldown — wait ${rem}s before trying again.`);
       return;
     }
     const adBridge = (window as unknown as { ChristFireAds?: { showRewardedAd?: () => void } }).ChristFireAds;
@@ -1515,9 +1533,9 @@ export default function App() {
       ...prev,
       fragments: prev.fragments + 50,
       lastAdAt: now,
-      log: `📺 Rewarded Ad completed! +50 💎 Fragments! Total: ${nextFrags}`,
+      log: `🧪 Local demo reward granted! +50 💎 Fragments! Total: ${nextFrags}`,
     }));
-    setAdMsg(`📺 Ad watched! +50 💎 Fragments awarded! Total: ${nextFrags}`);
+    setAdMsg(`🧪 Local demo reward granted! +50 💎 Fragments. Native rewarded ads are not connected in this build.`);
   };
 
   // v10.6 BOSS RUSH (Beat 3 Bosses -> +500 + Gold Pack)
@@ -1814,7 +1832,7 @@ export default function App() {
           OMEGA GRAND SCHEME - BEASTIE
         </h2>
         <p className="text-xs text-slate-400">
-          v10.6 — PRODUCTION FIXES + UPGRADES • Dev Tabs Gated • Cloud Save Ready • Play Billing Ready • Rewarded Ads Ready • IN LUMINE VERITAS
+          v10.6 — OFFLINE DEMO • Local Save + JSON Backup • Billing/Ads Not Connected • IN LUMINE VERITAS
         </p>
 
         {/* Top Status Pills */}
@@ -1829,7 +1847,7 @@ export default function App() {
             🛡️ SEC: <span className="text-cyan-400 font-black">{state.security}</span>
           </div>
           <div className="bg-[#11182E] border border-emerald-500/80 rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md text-emerald-300">
-            ☁️ SAVE: <b className="text-emerald-400">LOCAL ✓ SAVED</b>
+            💾 SAVE: <b className={persistenceStatus === 'saved' ? 'text-emerald-400' : persistenceStatus === 'unavailable' ? 'text-red-300' : 'text-amber-300'}>{persistenceStatus === 'saved' ? 'LOCAL ✓ SAVED' : persistenceStatus === 'unavailable' ? 'LOCAL UNAVAILABLE' : persistenceStatus === 'invalid' ? 'INVALID SAVE' : 'LOCAL NEW'}</b>
           </div>
           <div className={`bg-[#11182E] border rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md ${state.devMode ? 'border-red-500 text-red-300' : 'border-emerald-400/80 text-emerald-300'}`}>
             📱 MODE: <b>{state.devMode ? 'DEV' : 'PRODUCTION'}</b>
@@ -2270,11 +2288,15 @@ export default function App() {
             }}
             onImportSave={(jsonStr) => {
               try {
-                const parsed = JSON.parse(jsonStr);
-                setState(prev => ({ ...prev, ...parsed }));
+                const parsed: unknown = JSON.parse(jsonStr);
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid save structure');
+                const candidate = parsed as Record<string, unknown>;
+                if (candidate.schemaVersion !== undefined && candidate.schemaVersion !== SAVE_SCHEMA_VERSION) throw new Error('Unsupported save version');
+                if (typeof candidate.screen !== 'string' || typeof candidate.fragments !== 'number' || !Number.isFinite(candidate.fragments) || candidate.fragments < 0 || candidate.fragments > 1_000_000_000 || !Array.isArray(candidate.inventory)) throw new Error('Invalid save fields');
+                setState(prev => ({ ...prev, ...(candidate as Partial<GameState>), screen: prev.screen }));
               } catch {
                 soundEngine.hurt();
-                setState(prev => ({ ...prev, log: '❌ Invalid JSON save string!' }));
+                setState(prev => ({ ...prev, log: '❌ Invalid or unsupported JSON save string!' }));
               }
             }}
             onResetGame={() => {

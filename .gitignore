@@ -6,3 +6,22 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Release/security materials — never commit or ship these files.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+*.mobileprovision
+*.aab
+*.apk
+**/CREDENTIALS.md
+**/credentials*.md
+**/*secret*
+**/*service-account*
+google-services.json
+firebase-adminsdk-*.json

@@ -240,14 +240,6 @@ export const AabTestView: React.FC<AabTestViewProps> = ({ onBackToHome, onNaviga
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <a
-              href="/assets/christfire-release.keystore"
-              download="christfire-release.keystore"
-              className="py-2.5 px-3 bg-[#0A0F22] border border-emerald-500/50 hover:bg-emerald-950/40 text-emerald-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
-            >
-              <Key size={13} />
-              <span>KEYSTORE</span>
-            </a>
-            <a
               href="/assets/ic_launcher.png"
               download="ic_launcher_1024.png"
               className="py-2.5 px-3 bg-[#0A0F22] border border-amber-500/50 hover:bg-amber-950/40 text-amber-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
@@ -263,14 +255,6 @@ export const AabTestView: React.FC<AabTestViewProps> = ({ onBackToHome, onNaviga
               <Download size={13} />
               <span>ICON 512px</span>
             </a>
-            <a
-              href="/assets/CREDENTIALS.md"
-              download="CREDENTIALS.md"
-              className="py-2.5 px-3 bg-[#0A0F22] border border-slate-700 hover:bg-slate-800 text-slate-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
-            >
-              <Download size={13} />
-              <span>CREDENTIALS</span>
-            </a>
           </div>
 
           <div className="p-3 bg-[#0A0F22] border border-emerald-500/40 rounded-xl space-y-2">
@@ -279,7 +263,7 @@ export const AabTestView: React.FC<AabTestViewProps> = ({ onBackToHome, onNaviga
               <span className="text-slate-400">cd android && ./gradlew bundleRelease</span>
             </div>
             <p className="text-[11px] text-slate-400 m-0 leading-relaxed">
-              Produces: <code className="text-amber-300 font-bold">android/app/build/outputs/bundle/release/app-release.aab</code> (signed with <code className="text-emerald-400">christfire-release.keystore</code>, ready for Google Play Console upload).
+              Produces: <code className="text-amber-300 font-bold">android/app/build/outputs/bundle/release/app-release.aab</code> (signed with a private release key supplied through your secure build environment before Google Play Console upload).
             </p>
           </div>
         </div>

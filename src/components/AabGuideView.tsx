@@ -55,7 +55,7 @@ export const AabGuideView: React.FC<AabGuideViewProps> = ({ onBackToHome, onNavi
               <span>OFFICIAL PRODUCTION PROJECT & KEYSTORE PACKAGE</span>
             </h3>
             <p className="text-xs text-slate-400 m-0 mt-0.5">
-              Everything pre-configured: SDK 36, versionCode 105, CF-006 Icon, and signing configs.
+              Everything pre-configured: SDK 36, versionCode 105, and CF-006 Icon. Release signing must be supplied privately at build time.
             </p>
           </div>
           <a
@@ -71,14 +71,6 @@ export const AabGuideView: React.FC<AabGuideViewProps> = ({ onBackToHome, onNavi
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-800">
           <a
-            href="/assets/christfire-release.keystore"
-            download="christfire-release.keystore"
-            className="py-2 px-3 bg-[#0A0F22] border border-emerald-500/40 hover:bg-emerald-950/40 text-emerald-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
-          >
-            <Key size={13} />
-            <span>KEYSTORE</span>
-          </a>
-          <a
             href="/assets/ic_launcher.png"
             download="ic_launcher_1024.png"
             className="py-2 px-3 bg-[#0A0F22] border border-amber-500/40 hover:bg-amber-950/40 text-amber-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
@@ -93,14 +85,6 @@ export const AabGuideView: React.FC<AabGuideViewProps> = ({ onBackToHome, onNavi
           >
             <Download size={13} />
             <span>ICON 512px</span>
-          </a>
-          <a
-            href="/assets/CREDENTIALS.md"
-            download="CREDENTIALS.md"
-            className="py-2 px-3 bg-[#0A0F22] border border-slate-700 hover:bg-slate-800 text-slate-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
-          >
-            <Download size={13} />
-            <span>CREDENTIALS</span>
           </a>
         </div>
       </div>
@@ -126,10 +110,10 @@ export const AabGuideView: React.FC<AabGuideViewProps> = ({ onBackToHome, onNavi
 
           <div className="bg-[#0A0F22] border border-amber-400/80 rounded-xl p-3 text-xs sm:text-sm text-slate-200 space-y-1">
             <div>
-              <b className="text-amber-400">4.</b> Choose <b className="text-emerald-400">Release</b> → Use included <code className="text-cyan-300 font-mono">christfire-release.keystore</code> (or create new keystore) → SAVE .jks / .keystore + passwords SAFE
+              <b className="text-amber-400">4.</b> Choose <b className="text-emerald-400">Release</b> → Create or select a fresh private keystore outside this repository → SAVE the .jks / .keystore and passwords in a secure vault
             </div>
             <div className="text-[11px] text-slate-400 font-mono pl-4 pt-1">
-              Alias: <span className="text-emerald-400 font-bold">christfire_key</span> | Password: <span className="text-amber-300 font-bold">ChristFire2026!</span>
+              Never display signing aliases or passwords in source, public assets, or documentation.
             </div>
           </div>
 

@@ -130,12 +130,12 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 💰 PLAY BILLING — Starter + Fragments
               </h3>
               <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-black px-2 py-0.5 rounded-full">
-                AAB READY
+                LOCAL DEMO
               </span>
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed m-0">
-              In Preview: Simulates purchase immediately. In Google Play AAB: Calls native Google Play Billing (`ChristFireBilling` bridge).
+              Local browser demo: simulates purchase immediately. Native Google Play Billing is not connected or verified in this build.
             </p>
 
             <div className="space-y-2.5 pt-1">
@@ -243,7 +243,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed m-0">
-              Watch an optional short rewarded ad → earn <b className="text-emerald-300">+50 Faith Fragments</b>. Zero forced ads, and no ads ever interrupt battle. AdMob hook ready for native AAB.
+              Local demo reward → earn <b className="text-emerald-300">+50 Faith Fragments</b>. No ad is delivered in this browser build; AdMob integration remains an external native release blocker.
             </p>
           </div>
 

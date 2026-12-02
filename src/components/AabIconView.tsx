@@ -142,22 +142,7 @@ export const AabIconView: React.FC<AabIconViewProps> = () => {
                 </a>
               </div>
               <div className="grid grid-cols-2 gap-2 pt-1">
-                <a
-                  href="/assets/christfire-release.keystore"
-                  download="christfire-release.keystore"
-                  className="py-2 px-3 bg-[#131d36] border border-emerald-400/60 hover:bg-[#1a284c] text-emerald-300 font-bold rounded-xl text-[11px] flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
-                >
-                  <Key size={13} />
-                  <span>KEYSTORE (.KEYSTORE)</span>
-                </a>
-                <a
-                  href="/assets/CREDENTIALS.md"
-                  download="CREDENTIALS.md"
-                  className="py-2 px-3 bg-[#131d36] border border-slate-700 hover:bg-[#1a284c] text-slate-300 font-bold rounded-xl text-[11px] flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
-                >
-                  <Download size={13} />
-                  <span>CREDENTIALS (MD)</span>
-                </a>
+
               </div>
             </div>
           </div>
@@ -301,7 +286,7 @@ export const AabIconView: React.FC<AabIconViewProps> = () => {
                   <span>2.</span> Production Keystore Injected & Configured
                 </p>
                 <p className="text-slate-400 text-[11px] m-0">
-                  The release signing configuration in <code>android/app/build.gradle</code> is already wired to <code>android/keystore/christfire-release.keystore</code> (Alias: <code>christfire_key</code>, Password: <code>ChristFire2026!</code>).
+                  Release signing is intentionally not bundled. Supply a fresh private keystore and credentials through your secure build environment.
                 </p>
               </div>
 
