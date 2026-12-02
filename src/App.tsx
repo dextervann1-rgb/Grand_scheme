@@ -306,6 +306,7 @@ export default function App() {
   const [showArtModal, setShowArtModal] = useState<'icon' | 'samantha' | null>(null);
   const [showVoiceModal, setShowVoiceModal] = useState<boolean>(false);
   const [narrateVerses, setNarrateVerses] = useState<boolean>(true);
+  const [showMoreNav, setShowMoreNav] = useState<boolean>(false);
 
   // Sync state to local storage on every change
   useEffect(() => {
@@ -1698,6 +1699,7 @@ export default function App() {
     999999999,
     Math.round((state.valuation * state.momentum) + (state.security * 25) + (state.verses * 500))
   );
+  const battleGuideStep = state.bossHp <= 0 ? 4 : state.turn <= 1 && state.verses === 0 ? 1 : selectedCardId ? 3 : 2;
 
   return (
     <div className={`min-h-screen bg-[#05070f] text-slate-100 flex flex-col font-sans transition-all select-none ${
@@ -1872,64 +1874,77 @@ export default function App() {
           </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mb-3">
-          {[
-            { id: 'home', label: '🏠 HOME' },
-            { id: 'asc', label: '🔺 ASCENSION' },
-            { id: 'battle', label: '⚔️ BATTLE' },
-            { id: 'market', label: '🛒 MARKETPLACE' },
-            { id: 'pray', label: '🙏 PRAY' },
-            { id: 'daily', label: '📅 DAILY' },
-            { id: 'settings', label: '⚙️ SETTINGS' },
-            { id: 'tribute', label: '👑💎 TRIBUTE' },
-            { id: 'nemesis', label: '🃏👑 NEMESIS' },
-            { id: 'samantha', label: '👑 SAMANTHA' },
-            { id: 'john', label: '⚡ JOHN' },
-            { id: 'silas', label: '⛓️ SILAS' },
-            { id: 'overlord', label: '👹 OVERLORD' },
-            { id: 'phantasm', label: '👻 PHANTASM' },
-            { id: 'oracle', label: '🤖 BFF-DEX-AI [DEV]', devOnly: true },
-            { id: 'workflow', label: '⚙️ WORKFLOW [DEV]', devOnly: true },
-            { id: 'aab', label: '📦 AAB ICON [DEV]', devOnly: true },
-            { id: 'aabtest', label: '🧪 AAB TEST [DEV]', devOnly: true },
-            { id: 'aabguide', label: '📖 AAB GUIDE [DEV]', devOnly: true },
-          ]
-            .filter((tab) => !tab.devOnly || Boolean(state.devMode))
-            .map((tab) => {
-              const isActive = 
-                state.screen === tab.id ||
-                (tab.id === 'home' && (state.screen === 'title' || state.screen === 'prologue' || state.screen === 'strategy' || state.screen === 'treasury')) ||
-                (tab.id === 'market' && state.screen === 'shop');
-
+        {/* Primary navigation: keep the common destinations obvious; deeper screens remain in Explore. */}
+        <nav aria-label="Primary navigation" className="mb-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:justify-center">
+            {[
+              { id: 'home' as ScreenType, label: '🏠 HOME' },
+              { id: 'battle' as ScreenType, label: '⚔️ BATTLE' },
+              { id: 'market' as ScreenType, label: '🛒 UPGRADE / MARKET' },
+              { id: 'settings' as ScreenType, label: '⚙️ SETTINGS' },
+            ].map((item) => {
+              const isActive = item.id === 'home'
+                ? ['home', 'title', 'prologue', 'strategy', 'treasury'].includes(state.screen)
+                : item.id === 'market'
+                  ? ['market', 'shop', 'upgrades', 'nodes'].includes(state.screen)
+                  : state.screen === item.id;
               return (
                 <button
-                  key={tab.id}
+                  key={item.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => {
-                    soundEngine.click();
-                    if (tab.id === 'battle' && state.bossHp <= 0) {
-                      startBattle(state.chapter || 1);
-                    } else {
-                      goToScreen(tab.id as ScreenType);
-                    }
+                    setShowMoreNav(false);
+                    if (item.id === 'battle' && state.bossHp <= 0) startBattle(state.chapter || 1);
+                    else goToScreen(item.id);
                   }}
-                  className={`px-3.5 py-2 rounded-full font-extrabold text-xs tracking-wider transition-all cursor-pointer shadow-md active:scale-95 ${
+                  className={`shrink-0 px-3.5 py-2 rounded-full font-extrabold text-xs tracking-wider transition-all cursor-pointer shadow-md active:scale-95 ${
                     isActive
-                      ? 'bg-amber-400 text-slate-950 border border-amber-300 shadow-[0_0_12px_rgba(255,215,0,0.4)] scale-105'
-                      : tab.devOnly
-                      ? 'bg-[#1a0b12] text-red-200 border border-red-500/80 hover:border-red-400'
+                      ? 'bg-amber-400 text-slate-950 border border-amber-300 shadow-[0_0_12px_rgba(255,215,0,0.4)]'
                       : 'bg-[#11182E] text-slate-200 border border-slate-700 hover:border-amber-400/50 hover:text-white'
                   }`}
                 >
-                  {tab.label}
+                  {item.label}
                 </button>
               );
             })}
-        </div>
+            <button
+              type="button"
+              aria-expanded={showMoreNav}
+              onClick={() => { soundEngine.click(); setShowMoreNav((open) => !open); }}
+              className="shrink-0 px-3.5 py-2 rounded-full font-extrabold text-xs tracking-wider bg-[#11182E] text-cyan-200 border border-cyan-500/40 hover:border-cyan-300 cursor-pointer shadow-md"
+            >
+              ☰ EXPLORE
+            </button>
+          </div>
+          {showMoreNav && (
+            <div className="mt-2 rounded-2xl border border-cyan-500/30 bg-[#0b1024] p-2 shadow-xl animate-fadeIn">
+              <p className="px-2 pb-1 text-[10px] font-mono uppercase tracking-widest text-slate-500">All screens</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {[
+                  ['asc', '🔺 Ascension'], ['pray', '🙏 Pray'], ['daily', '📅 Daily'], ['tribute', '👑 Tribute'],
+                  ['nemesis', '🃏 Nemesis'], ['samantha', '👑 Samantha'], ['john', '⚡ John'], ['silas', '⛓️ Silas'],
+                  ['overlord', '👹 Overlord'], ['phantasm', '👻 Phantasm'], ['board', '📊 Board'], ['upgrades', '⬆️ Upgrades'],
+                  ['nodes', '🗺️ Nodes'], ['shop', '🛍️ Faith Shop'],
+                  ...(state.devMode ? [['oracle', '🤖 BFF-DEX-AI [DEV]'], ['workflow', '⚙️ Workflow [DEV]'], ['aab', '📦 AAB Icon [DEV]'], ['aabtest', '🧪 AAB Test [DEV]'], ['aabguide', '📖 AAB Guide [DEV]']] : []),
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => { setShowMoreNav(false); goToScreen(id as ScreenType); }}
+                    className="min-h-10 rounded-xl border border-slate-700 bg-[#11182E] px-2 py-2 text-left text-[11px] font-bold text-slate-200 hover:border-cyan-400 hover:text-white cursor-pointer"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </nav>
       </div>
 
       {/* Main Viewport Container */}
-      <main className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-4 md:p-6 flex flex-col justify-center">
+      <main className="flex-1 min-h-0 max-w-6xl w-full mx-auto p-3 sm:p-4 md:p-6 flex flex-col justify-center overflow-x-hidden">
         {/* ========================================================
             SCREEN: HOME
         ======================================================== */}
@@ -2792,6 +2807,39 @@ export default function App() {
               </div>
             </div>
 
+            {/* A concise loop guide keeps first-time players oriented without hiding the full battle UI. */}
+            <section aria-label="Battle guide" className="mb-3 rounded-2xl border border-cyan-400/30 bg-cyan-950/20 px-3 py-3 sm:px-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div>
+                  <p className="m-0 text-[10px] font-mono font-black uppercase tracking-[0.18em] text-cyan-300">Battle loop</p>
+                  <p className="m-0 text-xs text-slate-300">Choose a card, resolve the turn, and break the Dark Heart.</p>
+                </div>
+                <span className="rounded-full border border-amber-400/40 bg-amber-950/50 px-2.5 py-1 text-[10px] font-mono font-bold text-amber-200">
+                  {battleGuideStep === 4 ? 'COMPLETE' : `STEP ${battleGuideStep} OF 4`}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {[
+                  ['1', 'Pick a card', 'Tap a Scripture card'],
+                  ['2', 'Check intent', 'Watch incoming damage'],
+                  ['3', 'Play or defend', 'Resolve your turn'],
+                  ['4', 'Claim victory', 'Break HP to zero'],
+                ].map(([number, title, detail], index) => {
+                  const done = battleGuideStep > index + 1;
+                  const current = battleGuideStep === index + 1;
+                  return (
+                    <div key={number} className={`rounded-xl border px-2.5 py-2 ${current ? 'border-amber-400/70 bg-amber-400/10' : done ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-slate-700 bg-slate-950/30'}`}>
+                      <div className="flex items-center gap-1.5 text-[10px] font-mono font-black">
+                        <span className={`grid h-5 w-5 place-items-center rounded-full ${current ? 'bg-amber-400 text-slate-950' : done ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>{done ? '✓' : number}</span>
+                        <span className={current ? 'text-amber-200' : done ? 'text-emerald-300' : 'text-slate-300'}>{title}</span>
+                      </div>
+                      <p className="m-0 mt-1 text-[10px] leading-snug text-slate-400">{detail}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
             {/* Visual Combo Multiplier Indicator */}
             <div className="mb-3.5">
               <ComboMultiplierBadge 
@@ -2982,16 +3030,16 @@ export default function App() {
                 </div>
 
                 {/* Quick Utility Row */}
-                <div className="flex gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:flex">
                   <button
                     onClick={() => goToScreen('pray')}
-                    className="flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-cyan-300 font-bold text-xs rounded-xl transition cursor-pointer"
+                    className="sm:flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-cyan-300 font-bold text-xs rounded-xl transition cursor-pointer"
                   >
                     🙏 PRAY & AI
                   </button>
                   <button
                     onClick={() => setShowVoiceModal(true)}
-                    className="flex-1 py-2 bg-[#121c45] hover:bg-[#19275e] border border-amber-500/40 text-amber-300 font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-1 shadow-sm"
+                    className="sm:flex-1 py-2 bg-[#121c45] hover:bg-[#19275e] border border-amber-500/40 text-amber-300 font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-1 shadow-sm"
                     title="Voice Persona & Sound Changer"
                   >
                     <Mic size={12} className="text-amber-400" />
@@ -2999,13 +3047,13 @@ export default function App() {
                   </button>
                   <button
                     onClick={() => goToScreen('shop')}
-                    className="flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-amber-300 font-bold text-xs rounded-xl transition cursor-pointer"
+                    className="sm:flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-amber-300 font-bold text-xs rounded-xl transition cursor-pointer"
                   >
                     🛒 SHOP
                   </button>
                   <button
                     onClick={() => goToScreen('map')}
-                    className="flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
+                    className="sm:flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
                   >
                     🗺️ MAP
                   </button>
