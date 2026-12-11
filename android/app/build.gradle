@@ -3,6 +3,12 @@ plugins {
     id 'com.android.application'
 }
 
+def releaseKeystorePath = System.getenv('KEYSTORE_PATH')
+def releaseStorePassword = System.getenv('STORE_PASSWORD')
+def releaseKeyAlias = System.getenv('KEY_ALIAS') ?: 'upload'
+def releaseKeyPassword = System.getenv('KEY_PASSWORD')
+def hasReleaseSigning = releaseKeystorePath && releaseStorePassword && releaseKeyPassword
+
 android {
     namespace 'com.vannfamilyventures.christfire.omega.grandscheme.beastie'
     compileSdkVersion 36
@@ -18,17 +24,21 @@ android {
     }
 
     signingConfigs {
-        release {
-            storeFile file("../keystore/christfire-release.keystore")
-            storePassword "ChristFire2026!"
-            keyAlias "christfire_key"
-            keyPassword "ChristFire2026!"
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseKeystorePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
