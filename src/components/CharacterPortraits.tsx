@@ -3,11 +3,14 @@ import React from 'react';
 export const OFFICIAL_APP_ICON = '/assets/aistudio/893429077_2176797186264668_3990998231257042896_n_5b1de633.webp';
 export const SAMANTHA_CROWNED_HERO = '/assets/aistudio/895545167_2153716315352863_7148848834334418785_n_8f0393a8.webp';
 
-// Boss photos
+// Boss photos (Chapters 1-6 + Prey)
 export const BOSS_MALICE_IMG = '/assets/bosses/malice.jpg';
 export const GLOOM_TROOPER_IMG = '/assets/bosses/gloom_trooper.jpg';
 export const BOSS_PHANTASM_IMG = '/assets/bosses/phantasm.jpg';
 export const BOSS_OVERLORD_IMG = '/assets/bosses/overlord.jpg';
+export const BOSS_MALAKOR_IMG = '/assets/bosses/malakor.jpg';
+export const BOSS_VESPERA_IMG = '/assets/bosses/vespera.jpg';
+export const BOSS_ARCHON_NULL_IMG = '/assets/bosses/archon_null.jpg';
 
 // Nemesis Pair (CF-007) - Official User Artwork
 export const LOWKEY_NEMESIS_IMG = '/assets/lowkey_nemesis_official.webp';
@@ -243,6 +246,15 @@ export const BossPortrait: React.FC<{
   } else if (bossId === 'overlord') {
     photoSrc = BOSS_OVERLORD_IMG;
     title = 'THE OVERLORD';
+  } else if (bossId === 'malakor') {
+    photoSrc = BOSS_MALAKOR_IMG;
+    title = 'MALAKOR, CHOIR OF ASH';
+  } else if (bossId === 'vespera') {
+    photoSrc = BOSS_VESPERA_IMG;
+    title = 'VESPERA, BELL-BREAKER';
+  } else if (bossId === 'archon_null') {
+    photoSrc = BOSS_ARCHON_NULL_IMG;
+    title = 'ARCHON NULL, SOVEREIGN';
   } else if (bossId === 'gloom_trooper') {
     photoSrc = GLOOM_TROOPER_IMG;
     title = 'GLOOM TROOPER';

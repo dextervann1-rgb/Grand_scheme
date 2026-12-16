@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Shield, CheckCircle2, Ghost, Zap, Crown, Trophy, Eye, Maximize2, Download, X } from 'lucide-react';
+import { Sparkles, CheckCircle2, Lock, Ghost, Swords, Maximize2, Download, X } from 'lucide-react';
 import { PHANTASM_ASCENSION_IMG } from './CharacterPortraits';
 
 interface PhantasmAscensionViewProps {
@@ -11,8 +11,6 @@ interface PhantasmAscensionViewProps {
 }
 
 export const PhantasmAscensionView: React.FC<PhantasmAscensionViewProps> = ({
-  onAddPhantasm,
-  onSimulateBeatPhantasm,
   hasPhantasm,
   phantasmUnlocked,
   onNavigateToBattle,
@@ -25,26 +23,22 @@ export const PhantasmAscensionView: React.FC<PhantasmAscensionViewProps> = ({
   const handleApplyVerse = () => {
     if (!customVerse.trim()) return;
     setVerseApplied(true);
-    setFeedback(`👻 Custom scripture attached: "${customVerse}". +200 Power added (Total: 1100 DMG), Gold Frame active, Trade value x3!`);
+    setFeedback(`Custom scripture inscribed: "${customVerse.trim()}" — Gold Frame preview active.`);
   };
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-6">
-      {/* Primary Showcase Card */}
       <div className="bg-[#11182E] border-2 border-purple-600 rounded-2xl p-6 shadow-2xl">
         <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-2 bg-purple-600/20 border border-purple-500 text-purple-300 text-xs font-black px-4 py-1.5 rounded-full uppercase tracking-wider mb-2">
-            <span>👻</span> CF-005 PHANTASM PLAYABLE ASCENSION — v10.5
+          <div className="inline-flex items-center gap-2 bg-purple-600/20 border border-purple-500 text-purple-300 text-xs font-black px-4 py-1 rounded-full uppercase tracking-wider mb-2">
+            <span>👻</span> CHAPTER 2 BOSS REDEEMED
           </div>
           <h1 className="text-2xl sm:text-3xl font-serif font-black text-purple-300 tracking-wider m-0">
-            PHANTASM REDEEMED — PLAYABLE ASCENSION CARD
+            PHANTASM REDEEMED — MYTHIC ALLY
           </h1>
           <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
             <span className="bg-purple-600 text-white font-black text-xs px-3 py-0.5 rounded-full shadow">
-              BOSS REDEEMED • MYTHIC
-            </span>
-            <span className="bg-indigo-700 text-white font-extrabold text-xs px-3 py-0.5 rounded-full shadow">
-              CHAPTER 2 BOSS → ALLY
+              BOSS REDEEMED · MYTHIC
             </span>
             <span className="bg-amber-400 text-slate-950 font-black text-xs px-3 py-0.5 rounded-full shadow">
               1 JOHN 4:4
@@ -52,15 +46,11 @@ export const PhantasmAscensionView: React.FC<PhantasmAscensionViewProps> = ({
           </div>
         </div>
 
-        {/* 2-Column Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Column 1: Official Card Art + Spec */}
+          {/* Column 1: Card Art */}
           <div className="bg-[#0A0F22] border border-purple-600/40 rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">🎨</span>
-                <h3 className="font-black text-purple-300 text-base m-0">OFFICIAL ASCENSION CARD ART</h3>
-              </div>
+              <h3 className="font-black text-purple-300 text-base m-0">OFFICIAL CARD ART</h3>
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setShowFullArt(true)}
@@ -80,71 +70,57 @@ export const PhantasmAscensionView: React.FC<PhantasmAscensionViewProps> = ({
               </div>
             </div>
 
-            {/* Full Card Master Artwork Showcase (Compact Fit, Uncropped) */}
             <div className={`bg-gradient-to-b from-[#1f0b38] to-[#0c051a] border-2 ${verseApplied ? 'border-amber-400 shadow-[0_0_24px_rgba(255,215,0,0.35)]' : 'border-purple-500/70 shadow-lg'} rounded-xl p-3.5 flex flex-col sm:flex-row items-center gap-4`}>
               <div
                 onClick={() => setShowFullArt(true)}
                 className="shrink-0 bg-[#05070F] rounded-xl border border-purple-400/70 p-1 cursor-pointer hover:scale-[1.03] transition-transform shadow-md"
-                title="Click to inspect full-size card"
               >
                 <img
                   src={PHANTASM_ASCENSION_IMG}
-                  alt="Phantasm Redeemed Official Ascension Card"
+                  alt="Phantasm Redeemed Official Card"
                   className="h-44 sm:h-52 w-auto max-w-full object-contain rounded-lg block"
-                  loading="eager"
                 />
               </div>
               <div className="space-y-1.5 text-center sm:text-left">
                 <span className="inline-block bg-purple-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                  PHANTASM GLIDE • MYTHIC
+                  PHANTASM GLIDE · MYTHIC
                 </span>
-                <h4 className="text-amber-300 font-serif font-black text-base m-0">
-                  Phantasm Redeemed
-                </h4>
-                <p className="text-purple-300 text-[11px] font-mono font-bold m-0">
-                  Veil Lifted • Shadow to Light • 1 John 4:4
-                </p>
+                <h4 className="text-amber-300 font-serif font-black text-base m-0">Phantasm Redeemed</h4>
                 <p className="text-slate-300 text-[11px] m-0 leading-relaxed">
-                  Once Chapter 2 invisible gloom boss, now redeemed with veil lifted, radiant gold eye breaking through shadow, celestial wings gleaming in holy light.
-                </p>
-                <p className="text-[10px] text-purple-300/80 font-mono m-0 pt-0.5">
-                  Tap card art to view full screen
+                  Once the shadow sentinel of Chapter 2, now redeemed with veil lifted and radiant gold light shielding the Fellowship.
                 </p>
               </div>
             </div>
 
-            <ul className="text-xs text-slate-300 space-y-1.5 list-disc pl-4 leading-relaxed">
-              <li><b>Face:</b> Phantasm — veil lifted, eyes shifting from deep purple shadow to divine gold light.</li>
-              <li><b>Veil:</b> Torn purple veil, golden light breaking through, half ethereal veil / half radiant celestial light.</li>
-              <li><b>Body:</b> Shadow robes transforming into holy light — deep purple silk fading into luminous white and gold.</li>
-              <li><b>Wings:</b> Shadow wings with shimmering gold tips, graceful gliding pose mid-flight.</li>
-              <li><b>Background:</b> Shadow realm cracking open, divine sunlight flooding the gloom, turning invisible into visible.</li>
-              <li><b>Pose:</b> Gliding from shadow into light, hand reaching forward to Beastie, veil gently lifting.</li>
-              <li><b>Key Art Rule:</b> Phantasm must appear <b>GENUINELY REDEEMED</b> — not pure shadow. Gold light breaking through purple obscurity. She is no longer the hidden threat, she is the visible guardian.</li>
-            </ul>
+            <div className="p-3 bg-purple-950/30 border border-purple-500/30 rounded-lg text-xs space-y-1">
+              <p className="font-bold text-amber-300 flex items-center gap-1 m-0">
+                <Sparkles size={13} />
+                <span>Scripture: 1 John 4:4</span>
+              </p>
+              <p className="italic text-slate-300 text-[11px] m-0">
+                &ldquo;You, dear children, are from God and have overcome them, because the one who is in you is greater than the one who is in the world.&rdquo;
+              </p>
+            </div>
           </div>
 
           {/* Column 2: Stats + Ability */}
           <div className="bg-[#0A0F22] border border-amber-500/30 rounded-xl p-5 space-y-3">
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
-              <span className="text-xl">⚖️</span>
-              <h3 className="font-black text-amber-400 text-base m-0">STATS + ABILITY — LOCKED (Balance Agent)</h3>
-            </div>
+            <h3 className="font-black text-amber-400 text-base m-0 border-b border-slate-800 pb-2">
+              COMBAT STATS &amp; ABILITIES
+            </h3>
 
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
               <div className="bg-[#11182E] p-2 rounded-lg border border-purple-500/40">
                 <span className="text-slate-400 block text-[10px]">POWER</span>
-                <span className="font-black text-purple-300 text-sm">
-                  {verseApplied ? '+1100 DMG' : '+900 DMG'}
-                </span>
+                <span className="font-black text-purple-300 text-sm">+900 DMG</span>
               </div>
               <div className="bg-[#11182E] p-2 rounded-lg border border-amber-500/30">
                 <span className="text-slate-400 block text-[10px]">ENERGY</span>
-                <span className="font-black text-amber-300 text-sm">3 ENERGY</span>
+                <span className="font-black text-amber-300 text-sm">3 ⚡</span>
               </div>
               <div className="bg-[#11182E] p-2 rounded-lg border border-cyan-500/30">
                 <span className="text-slate-400 block text-[10px]">STEALTH</span>
-                <span className="font-black text-cyan-300 text-sm">1 TURN DODGE</span>
+                <span className="font-black text-cyan-300 text-sm">1T EVADE</span>
               </div>
             </div>
 
@@ -154,35 +130,15 @@ export const PhantasmAscensionView: React.FC<PhantasmAscensionViewProps> = ({
                 <span>Ability: PHANTASM GLIDE</span>
               </p>
               <ul className="space-y-1.5 list-disc pl-4 text-slate-300 text-[11px] leading-relaxed">
-                <li>
-                  <b className="text-purple-300">1. GLIDE 900 TRUE DMG:</b> Single target strike that completely <b>ignores 100% of boss shield</b>, dealing pure unmitigated holy damage straight to boss HP!
-                </li>
-                <li>
-                  <b className="text-cyan-300">2. STEALTH 1 TURN:</b> Whole team enters ethereal sanctuary — cannot be hit by enemy attacks for 1 turn (100% damage evasion).
-                </li>
-                <li>
-                  <b className="text-amber-400">3. SHADOW + THUNDER COMBO:</b> If John Thunder is on field or Phantasm is revealed, Phantasm glides with holy thunder, dealing <b>+60% bonus damage</b> to revealed foes.
-                </li>
-                <li>
-                  <b className="text-emerald-400">4. GRAND SCHEME ASCENSION (8-Card Team):</b> When all 8 members (LOWKEY + ABADDON + BEASTIE + SAMANTHA + JOHN + SILAS + OVERLORD + PHANTASM) unite, triggers +175% all stats, full heal, CC cleanse, team stealth, and a <b>10,000 DMG ultimate card</b>!
-                </li>
+                <li>Ignores 100% of enemy Gloom Shield to deal direct true damage to boss HP.</li>
+                <li>Grants 1 turn of ethereal team stealth to evade incoming boss strikes.</li>
+                <li><b>Shadow + Thunder Synergy:</b> Combines with John Thunder for bonus strike damage against revealed enemies.</li>
               </ul>
             </div>
 
-            <div className="p-3 bg-purple-950/30 border border-purple-500/30 rounded-lg text-xs space-y-1">
-              <p className="font-bold text-amber-300 flex items-center gap-1 m-0">
-                <Sparkles size={13} />
-                <span>Scripture: 1 John 4:4</span>
-              </p>
-              <p className="italic text-slate-300 text-[11px] m-0">
-                &quot;You, dear children, are from God and have overcome them, because the one who is in you is greater than the one who is in the world.&quot;
-              </p>
-            </div>
-
-            {/* Custom Verse Slot */}
             <div className="pt-2 border-t border-slate-800 space-y-2">
               <label className="text-xs font-bold text-amber-300 block">
-                Attach Custom Scripture Slot (+200 Power, Gold Frame, Trade x3):
+                Personal Scripture Inscription (Cosmetic Gold Frame):
               </label>
               <div className="flex gap-2">
                 <input
@@ -200,106 +156,39 @@ export const PhantasmAscensionView: React.FC<PhantasmAscensionViewProps> = ({
                   Apply
                 </button>
               </div>
-              {feedback && (
-                <p className="text-[11px] text-amber-300 font-bold m-0 animate-pulse">
-                  {feedback}
-                </p>
-              )}
+              {feedback && <p className="text-[11px] text-amber-300 font-bold m-0">{feedback}</p>}
             </div>
+
+            <p className="text-[11px] text-slate-400 border-t border-slate-800 pt-2 m-0">
+              <b>How to Unlock:</b> Earned exclusively by defeating Phantasm in Story Campaign Chapter 2 (not sold in packs).
+            </p>
           </div>
         </div>
 
-        {/* Unlock Status & Action Buttons */}
+        {/* Unlock Status & Battle CTA */}
         <div className="mt-6 pt-5 border-t border-purple-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-xl border ${phantasmUnlocked ? 'bg-purple-950/60 border-purple-500 text-purple-300' : 'bg-slate-900 border-slate-700 text-slate-500'}`}>
-              <Ghost size={24} />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 m-0">Unlock Condition: Beat Phantasm Chapter 2 (HP 4200)</p>
-              <p className="text-sm font-black m-0">
-                {phantasmUnlocked ? (
-                  <span className="text-purple-300 flex items-center gap-1">
-                    <CheckCircle2 size={14} className="text-purple-400" />
-                    PHANTASM REDEEMED UNLOCKED — PLAYABLE ALLY ACTIVE
-                  </span>
-                ) : (
-                  <span className="text-amber-400">
-                    LOCKED — Defeat Phantasm in Chapter 2 to unlock (or use demo test button)
-                  </span>
-                )}
-              </p>
-              <p className="text-[11px] text-slate-400 m-0">
-                Marketplace: Ascended 6000 💎 Fragments (only available once unlocked). NOT in standard packs.
-              </p>
-            </div>
+          <div className="text-xs font-bold flex items-center gap-1.5">
+            {phantasmUnlocked || hasPhantasm ? (
+              <span className="text-purple-300 flex items-center gap-1.5">
+                <CheckCircle2 size={15} className="text-purple-400" />
+                Phantasm Redeemed is unlocked and ready in your inventory!
+              </span>
+            ) : (
+              <span className="text-amber-300 flex items-center gap-1.5">
+                <Lock size={14} /> Defeat Phantasm in Chapter 2 to redeem and unlock this champion.
+              </span>
+            )}
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <button
-              onClick={onSimulateBeatPhantasm}
-              className="flex-1 sm:flex-none px-4 py-2 bg-gradient-to-r from-purple-700 to-indigo-800 hover:from-purple-600 hover:to-indigo-700 text-white font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow"
-            >
-              <Trophy size={14} className="text-amber-400" />
-              <span>Simulate Beat Ch2 (Demo)</span>
-            </button>
-
-            <button
-              onClick={onAddPhantasm}
-              className="flex-1 sm:flex-none px-4 py-2 bg-gradient-to-r from-amber-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-slate-950 font-black text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow"
-            >
-              <Ghost size={14} />
-              <span>{hasPhantasm ? 'Phantasm Equipped' : 'Add Phantasm (Demo)'}</span>
-            </button>
-
-            <button
-              onClick={onNavigateToBattle}
-              className="flex-1 sm:flex-none px-4 py-2 bg-[#0c1228] hover:bg-[#131d40] border border-cyan-500/50 text-cyan-300 font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <Eye size={14} />
-              <span>Go to Battle</span>
-            </button>
-          </div>
+          <button
+            onClick={onNavigateToBattle}
+            className="py-2.5 px-6 bg-gradient-to-r from-purple-600 to-indigo-600 hover:brightness-110 text-white font-black text-xs uppercase tracking-wider rounded-xl transition cursor-pointer flex items-center justify-center gap-2 shadow"
+          >
+            <Swords size={14} />
+            <span>CHALLENGE IN BATTLE</span>
+          </button>
         </div>
       </div>
 
-      {/* CF-005 Implementation Specification Code Box */}
-      <div className="bg-[#0A0F22] border border-slate-800 rounded-xl p-5 space-y-2">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-          <span className="font-mono text-xs font-bold text-purple-300">
-            🛠️ CF-005 Implementation Specification — Pure TypeScript/React Engine
-          </span>
-          <span className="text-[10px] text-slate-400 font-mono">
-            Package: com.vannfamilyventures.christfire.omega.grandscheme.beastie
-          </span>
-        </div>
-        <pre className="text-[11px] font-mono text-emerald-400 overflow-x-auto p-3 bg-black/50 rounded-lg leading-relaxed">
-{`// CF-005 PHANTASM PLAYABLE ASCENSION - v10.5
-const PHANTASM_PLAYABLE = {
-  id: 'phantasm_playable',
-  name: 'Phantasm Redeemed Ascension',
-  rarity: 'Mythic Boss Redeemed',
-  dropRate: 0, // NOT in packs - unlock only
-  unlock: 'Beat Phantasm Chapter 2 (HP 4200) -> auto-unlock',
-  power: 900,
-  energy: 3,
-  stealth: 'Team cannot be hit 1 turn',
-  ability: 'PHANTASM_GLIDE',
-  verse: '1 John 4:4',
-  combos: {
-    john: 'SHADOW+THUNDER: John reveals, Phantasm glides, +60% DMG to revealed',
-    grand: 'LOWKEY+ABADDON+BEASTIE+SAMANTHA+JOHN+SILAS+OVERLORD+PHANTASM: GRAND SCHEME +175% all, heal full, cleanse all, stealth all, 10000 DMG'
-  },
-  customVerse: '+200 Power, Gold Frame, Trade x3',
-  marketplace: 'Ascended 6000 Fragments - Only if unlocked - Fragments only, No crypto/NFT'
-};
-// BOSS: Phantasm Ch2 HP 4200 remains boss until beaten. After beat, playable version unlocked.
-// BATTLE: On play, Glide 900 true damage (ignores shield), Stealth team 1 turn
-// QA: 60 FPS, <50MB, One file, Saves don't break, Unlock logic works, Fragments only`}
-        </pre>
-      </div>
-
-      {/* Lightbox Full-Res Art Modal */}
       {showFullArt && (
         <div
           onClick={() => setShowFullArt(false)}
@@ -310,7 +199,7 @@ const PHANTASM_PLAYABLE = {
             className="relative max-w-md w-full bg-[#0A0F22] border-2 border-purple-500 rounded-3xl p-4 shadow-2xl flex flex-col items-center space-y-3 max-h-[92vh] overflow-y-auto"
           >
             <div className="w-full flex items-center justify-between border-b border-slate-800 pb-2">
-              <span className="font-serif font-black text-purple-300 text-sm">👻 PHANTASM REDEEMED — CANON ART</span>
+              <span className="font-serif font-black text-purple-300 text-sm">👻 PHANTASM REDEEMED — OFFICIAL ART</span>
               <button
                 onClick={() => setShowFullArt(false)}
                 className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
@@ -323,14 +212,6 @@ const PHANTASM_PLAYABLE = {
               alt="Phantasm Redeemed Full Card"
               className="max-h-[70vh] max-w-full w-auto rounded-2xl border border-purple-500/60 object-contain"
             />
-            <a
-              href={PHANTASM_ASCENSION_IMG}
-              download="PHANTASM_REDEEMED_Ascension_Official.webp"
-              className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-1.5"
-            >
-              <Download size={14} />
-              <span>DOWNLOAD OFFICIAL CARD WEBP</span>
-            </a>
           </div>
         </div>
       )}

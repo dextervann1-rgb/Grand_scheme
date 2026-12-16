@@ -252,10 +252,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Characters: Big Beastie, Samantha the Warden Crowned, John Thunderer, Silas Unchained, VannDiamonds, VannDiamond Crown, and ChristFire are proprietary marks of Vann Family Ventures LLC.
               </p>
               <p className="mb-2">
-                <b>Data Privacy:</b> This game operates entirely in your local browser storage (localStorage). No personal credentials, emails, or behavioral tracking telemetry are transmitted to third-party ad networks.
+                <b>Data Privacy &amp; Storage:</b> Game progress is stored locally on your device (localStorage). Optional Cloud Save Sync, Weekly Guild Raid contributions, and Gauntlet scores use only a randomly generated anonymous Player ID (e.g., CF-XXXXX) — no email, phone number, or personal account login is required. Optional scripture narration and daily devotional requests send only non-personal verse text to our game server.
               </p>
               <p>
-                <b>Data Deletion Inquiries:</b> You can erase your save immediately via the &quot;Delete All My Data&quot; button above, or by contacting{' '}
+                <b>Data Deletion:</b> You can permanently erase all local and server-stored cloud records immediately using the &quot;Delete All My Data&quot; button in Settings, or by contacting{' '}
                 <a href="mailto:privacy@christfire.game" className="text-cyan-300 underline">privacy@christfire.game</a>.
               </p>
             </div>

@@ -69,10 +69,10 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
         <div className="bg-[#11182E] border-2 border-[#ff2a2a] rounded-2xl p-5 shadow-xl space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-black text-red-400 m-0 flex items-center gap-2">
-              <span>🃏</span> LOWKEY — 2% DROP
+              <span>🃏</span> LOWKEY
             </h3>
-            <span className="bg-red-500/20 text-red-400 border border-red-500/40 text-[10px] font-black px-2 py-0.5 rounded-full">
-              CF-007 LOCKED ART
+            <span className="bg-red-500/20 text-red-400 border border-red-500/40 text-[10px] font-black px-2 py-0.5 rounded-md">
+              SECRET · 2% DROP
             </span>
           </div>
           <div className="p-3 bg-[#0A0F22] rounded-xl border border-red-500/20 text-xs text-slate-300 flex items-start gap-3">
@@ -82,12 +82,12 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
               className="w-20 h-28 rounded-lg object-contain bg-[#05070F] border border-red-500/60 shrink-0 shadow"
             />
             <div className="space-y-1.5">
-              <p className="font-bold text-white m-0">Visual Profile:</p>
+              <p className="font-bold text-white m-0">Ascended Nemesis:</p>
               <p className="m-0">
-                Dexter likeness, bull horns (no halo), ChristFire rays, brown iris with red sclera, 4 arms (bottom 2 cyborg), VannDiamond wings BLING half-mast, Feet of Bronze.
+                Wields four cybernetic arms, ChristFire rays, diamond-armored wings, and Feet of Bronze. Revelation 1:15.
               </p>
               <p className="text-red-400 font-bold pt-1 m-0">
-                Stats: +1,000 DMG • LOWKEY JUDGMENT 4x Multiplier • Nemesis Pair Synergy.
+                +1,000 DMG • LOWKEY JUDGMENT 4x Multiplier • Nemesis Pair Synergy.
               </p>
             </div>
           </div>
@@ -96,7 +96,7 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
               onClick={onNavigateToNemesis}
               className="w-full py-2.5 px-4 bg-red-600 hover:bg-red-500 text-white font-black rounded-xl text-xs uppercase tracking-wider active:scale-95 transition-all cursor-pointer shadow"
             >
-              🃏 VIEW LOWKEY ART & PROMPTS (CF-007) →
+              🃏 VIEW LOWKEY ASCENSION →
             </button>
           )}
         </div>
@@ -105,10 +105,10 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
         <div className="bg-[#11182E] border-2 border-[#a855f7] rounded-2xl p-5 shadow-xl space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-black text-purple-400 m-0 flex items-center gap-2">
-              <span>👑</span> ABADDON — 2% DROP
+              <span>👑</span> ABADDON
             </h3>
-            <span className="bg-purple-500/20 text-purple-400 border border-purple-500/40 text-[10px] font-black px-2 py-0.5 rounded-full">
-              CF-007 LOCKED ART
+            <span className="bg-purple-500/20 text-purple-400 border border-purple-500/40 text-[10px] font-black px-2 py-0.5 rounded-md">
+              SECRET · 2% DROP
             </span>
           </div>
           <div className="p-3 bg-[#0A0F22] rounded-xl border border-purple-500/20 text-xs text-slate-300 flex items-start gap-3">
@@ -118,12 +118,12 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
               className="w-20 h-28 rounded-lg object-contain bg-[#05070F] border border-purple-500/60 shrink-0 shadow"
             />
             <div className="space-y-1.5">
-              <p className="font-bold text-white m-0">Visual Profile:</p>
+              <p className="font-bold text-white m-0">King of the Abyss:</p>
               <p className="m-0">
-                Andrew likeness, firmament blue gaze, 15-gem VannDiamond Crown, armored diamond wings dripping fire/brimstone, locusts green stingers, scorpion red tip, Key Abba Seal, 24k Rose Gold + Palladium + Brass + Purple + Silver. Revelation 9:1-11.
+                15-gem VannDiamond Crown, armored diamond wings of fire and brimstone, and the Key Abba Seal. Revelation 9:1–11.
               </p>
               <p className="text-purple-400 font-bold pt-1 m-0">
-                Stats: +1,000 DMG • ABYSS STING 5x Multiplier • Nemesis Pair Synergy.
+                +1,000 DMG • ABYSS STING 5x Multiplier • Nemesis Pair Synergy.
               </p>
             </div>
           </div>
@@ -132,19 +132,19 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
               onClick={onNavigateToNemesis}
               className="w-full py-2.5 px-4 bg-purple-600 hover:bg-purple-500 text-white font-black rounded-xl text-xs uppercase tracking-wider active:scale-95 transition-all cursor-pointer shadow"
             >
-              👑 VIEW ABADDON ART & PROMPTS (CF-007) →
+              👑 VIEW ABADDON ASCENSION →
             </button>
           )}
         </div>
 
-        {/* Card 3: SAMANTHA — v10.1 */}
+        {/* Card 3: SAMANTHA */}
         <div className="bg-[#11182E] border-2 border-[#FFD700] rounded-2xl p-5 shadow-xl space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-black text-amber-400 m-0 flex items-center gap-2">
-              <span>👑</span> SAMANTHA — v10.1 DONE
+              <span>👑</span> SAMANTHA CROWNED
             </h3>
-            <span className="bg-amber-500/20 text-amber-400 border border-amber-500/40 text-[10px] font-black px-2 py-0.5 rounded-full">
-              CF-001 COVENANT
+            <span className="bg-amber-500/20 text-amber-400 border border-amber-500/40 text-[10px] font-black px-2 py-0.5 rounded-md">
+              COVENANT HERO
             </span>
           </div>
           <div className="p-3 bg-[#0A0F22] rounded-xl border border-amber-500/20 text-xs text-slate-300 flex items-start gap-3">
@@ -154,12 +154,12 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
               className="w-20 h-28 rounded-lg object-contain bg-[#05070F] border border-amber-400/60 shrink-0 shadow"
             />
             <div className="space-y-1.5">
-              <p className="font-bold text-white m-0">Visual & Combat Profile:</p>
+              <p className="font-bold text-white m-0">Queen of Light:</p>
               <p className="m-0">
-                Real Samantha, burgundy-red hair, white + gold cyber armor, VannDiamond Armored Crown of Light, Light Shield, Judges 5:21.
+                White and gold cyber armor, VannDiamond Armored Crown of Light, and Radiant Light Shield. Judges 5:21.
               </p>
               <p className="text-amber-300 font-bold pt-1 m-0">
-                Stats: +800 DMG • WARDEN JUDGMENT (Shield +500, shatter 400).
+                +800 DMG • WARDEN JUDGMENT (Shield +500, shatter 400).
               </p>
             </div>
           </div>
@@ -171,14 +171,14 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
           </button>
         </div>
 
-        {/* Card 4: JOHN THUNDER — v10.2 */}
+        {/* Card 4: JOHN THUNDER */}
         <div className="bg-[#11182E] border-2 border-[#00E5FF] rounded-2xl p-5 shadow-xl space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-black text-cyan-400 m-0 flex items-center gap-2">
-              <span>⚡</span> JOHN THUNDER — v10.2 DONE
+              <span>⚡</span> JOHN THUNDER
             </h3>
-            <span className="bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 text-[10px] font-black px-2 py-0.5 rounded-full">
-              CF-002 COVENANT
+            <span className="bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 text-[10px] font-black px-2 py-0.5 rounded-md">
+              COVENANT HERO
             </span>
           </div>
           <div className="p-3 bg-[#0A0F22] rounded-xl border border-cyan-500/20 text-xs text-slate-300 flex items-start gap-3">
@@ -188,12 +188,12 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
               className="w-20 h-28 rounded-lg object-contain bg-[#05070F] border border-cyan-400/60 shrink-0 shadow"
             />
             <div className="space-y-1.5">
-              <p className="font-bold text-white m-0">Visual & Combat Profile:</p>
+              <p className="font-bold text-white m-0">Son of Thunder:</p>
               <p className="m-0">
-                John Boanerges, deep blue + gold thunder robes, lightning seams, twin lightning bolts, storm wings. Mark 3:17.
+                Deep blue and gold thunder robes, lightning seams, twin storm bolts, and radiant wings. Mark 3:17.
               </p>
               <p className="text-cyan-300 font-bold pt-1 m-0">
-                Stats: +700 DMG • THUNDER REVEAL (Reveals Phantasm, stuns all).
+                +700 DMG • THUNDER REVEAL (Reveals Phantasm, stuns all).
               </p>
             </div>
           </div>
@@ -205,14 +205,14 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
           </button>
         </div>
 
-        {/* Card 5: SILAS UNCHAINED — v10.3 */}
+        {/* Card 5: SILAS UNCHAINED */}
         <div className="bg-[#11182E] border-2 border-[#f97316] rounded-2xl p-5 shadow-xl space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-black text-orange-400 m-0 flex items-center gap-2">
-              <span>⛓️</span> SILAS — v10.3 DONE
+              <span>⛓️</span> SILAS UNCHAINED
             </h3>
-            <span className="bg-orange-500/20 text-orange-400 border border-orange-500/40 text-[10px] font-black px-2 py-0.5 rounded-full">
-              CF-003 COVENANT
+            <span className="bg-orange-500/20 text-orange-400 border border-orange-500/40 text-[10px] font-black px-2 py-0.5 rounded-md">
+              COVENANT HERO
             </span>
           </div>
           <div className="p-3 bg-[#0A0F22] rounded-xl border border-orange-500/20 text-xs text-slate-300 flex items-start gap-3">
@@ -222,15 +222,15 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
               className="w-20 h-28 rounded-lg object-contain bg-[#05070F] border border-orange-500/60 shrink-0 shadow"
             />
             <div className="space-y-1.5">
-              <p className="font-bold text-white m-0">Visual & Combat Profile:</p>
+              <p className="font-bold text-white m-0">Chain Breaker:</p>
               <p className="m-0">
-                Silas Unchained, shattered iron shackles, torn prison robes, holy earthquake fissures. Acts 16:26.
+                Shattered iron shackles, torn prison robes, and holy earthquake fissures. Acts 16:26.
               </p>
               <p className="text-orange-400 font-bold pt-1 m-0">
-                Stats: +650 DMG • 3 Energy • CHAIN BREAKER.
+                +650 DMG • 3 Energy • CHAIN BREAKER.
               </p>
               <p className="text-[11px] text-slate-400 m-0">
-                <b>Combos:</b> Silas + John = <b>CHAIN + THUNDER</b> (Breaks all CC, paralyzes phantom 2 turns, reveals + stuns).
+                <b>Combo:</b> Silas + John = <b>CHAIN + THUNDER</b> (Cleanses CC, paralyzes 2 turns, reveals + stuns).
               </p>
             </div>
           </div>
@@ -242,14 +242,14 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
           </button>
         </div>
 
-        {/* Card 6: OVERLORD REDEEMED — v10.4 */}
+        {/* Card 6: OVERLORD REDEEMED */}
         <div className="bg-[#11182E] border-2 border-[#dc2626] rounded-2xl p-5 shadow-xl space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-black text-red-400 m-0 flex items-center gap-2">
-              <span>👹</span> OVERLORD — v10.4 DONE
+              <span>👹</span> OVERLORD REDEEMED
             </h3>
-            <span className="bg-red-600/20 text-red-400 border border-red-500/40 text-[10px] font-black px-2 py-0.5 rounded-full">
-              CF-004 MYTHIC
+            <span className="bg-red-600/20 text-red-400 border border-red-500/40 text-[10px] font-black px-2 py-0.5 rounded-md">
+              MYTHIC ALLY
             </span>
           </div>
           <div className="p-3 bg-[#0A0F22] rounded-xl border border-red-500/20 text-xs text-slate-300 flex items-start gap-3">
@@ -259,15 +259,15 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
               className="w-20 h-28 rounded-lg object-contain bg-[#05070F] border border-red-500/60 shrink-0 shadow"
             />
             <div className="space-y-1.5">
-              <p className="font-bold text-white m-0">Visual & Combat Profile:</p>
+              <p className="font-bold text-white m-0">Redeemed Titan:</p>
               <p className="m-0">
-                Overlord Redeemed, black + crimson plate cracked by gold light, Redeemed Blade glowing gold, kneeling before King of Kings. Revelation 19:16.
+                Crimson plate cracked with golden light, wielding the Redeemed Blade before the King of Kings. Revelation 19:16.
               </p>
               <p className="text-red-400 font-bold pt-1 m-0">
-                Stats: +1200 DMG • 4 Energy • OVERLORD CRUSH (Ignores 50% shield) • Tanks 50% team damage 2 turns.
+                +1200 DMG • 4 Energy • OVERLORD CRUSH (Ignores 50% shield) • Tanks 50% team damage 2 turns.
               </p>
               <p className="text-[11px] text-slate-400 m-0">
-                <b>Combos:</b> Overlord + Beastie = <b>BOSS + ROCK</b> (+40% all DMG, Overlord tanks 50%).
+                <b>Combo:</b> Overlord + Beastie = <b>BOSS + ROCK</b> (+40% all DMG, tanks 50%).
               </p>
             </div>
           </div>
@@ -279,14 +279,14 @@ export const AscensionRosterView: React.FC<AscensionRosterViewProps> = ({
           </button>
         </div>
 
-        {/* Card 7: PHANTASM REDEEMED — NEW v10.5 */}
+        {/* Card 7: PHANTASM REDEEMED */}
         <div className="bg-[#11182E] border-2 border-[#a855f7] rounded-2xl p-5 shadow-xl space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-black text-purple-300 m-0 flex items-center gap-2">
-              <span>👻</span> PHANTASM — NEW v10.5
+              <span>👻</span> PHANTASM REDEEMED
             </h3>
-            <span className="bg-purple-600/20 text-purple-300 border border-purple-500/40 text-[10px] font-black px-2 py-0.5 rounded-full">
-              CF-005 MYTHIC
+            <span className="bg-purple-600/20 text-purple-300 border border-purple-500/40 text-[10px] font-black px-2 py-0.5 rounded-md">
+              MYTHIC ALLY
             </span>
           </div>
           <div className="p-3 bg-[#0A0F22] rounded-xl border border-purple-500/20 text-xs text-slate-300 flex items-start gap-3">

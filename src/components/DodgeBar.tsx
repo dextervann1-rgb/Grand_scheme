@@ -1,36 +1,82 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { Shield, Sparkles } from 'lucide-react';
 import { soundEngine } from '../sound/audio';
 
 interface DodgeBarProps {
   incomingDamage: number;
+  inline?: boolean;
+  onEnableAutoGuard?: () => void;
   onDodgeComplete: (result: 'PERFECT' | 'GOOD' | 'MISS', finalDamage: number, energyBonus: number) => void;
 }
 
-export const DodgeBar: React.FC<DodgeBarProps> = ({ incomingDamage, onDodgeComplete }) => {
-  const [pos, setPos] = useState<number>(0); // 0 to 100
-  const [direction, setDirection] = useState<number>(1);
+export const DodgeBar: React.FC<DodgeBarProps> = ({
+  incomingDamage,
+  inline = false,
+  onEnableAutoGuard,
+  onDodgeComplete,
+}) => {
+  const [pos, setPos] = useState<number>(12); // Starts smoothly on the left approaching center
   const [resolved, setResolved] = useState<'PERFECT' | 'GOOD' | 'MISS' | null>(null);
   const animRef = useRef<number | null>(null);
-  const posRef = useRef<number>(0);
+  const posRef = useRef<number>(12);
   const dirRef = useRef<number>(1);
   const resolvedRef = useRef<boolean>(false);
 
-  // Sweet spot ranges (0 to 100)
-  // Perfect: 44 to 56
-  // Good: 30 to 44 and 56 to 70
-  // Miss: < 30 or > 70
-  const PERFECT_MIN = 44;
-  const PERFECT_MAX = 56;
-  const GOOD_MIN = 28;
-  const GOOD_MAX = 72;
+  // Fair, human-readable timing zones (0 to 100):
+  // PERFECT center: 36% to 64% (28% wide golden sweet spot -> 0 DMG + +1 Energy + Counter-Spark!)
+  // GOOD guard: 16% to 36% & 64% to 84% (40% wide cyan zone -> 65% DMG reduction + combo preserved!)
+  // GRAZE edges: <16% or >84% (25% DMG reduction so even a mistimed guard feels fair)
+  const PERFECT_MIN = 36;
+  const PERFECT_MAX = 64;
+  const GOOD_MIN = 16;
+  const GOOD_MAX = 84;
+
+  const resolveParry = (forcedResult?: 'GOOD') => {
+    if (resolvedRef.current) return;
+    resolvedRef.current = true;
+    if (animRef.current) cancelAnimationFrame(animRef.current);
+
+    const currentP = posRef.current;
+    let res: 'PERFECT' | 'GOOD' | 'MISS' = 'MISS';
+    let finalDmg = Math.round(incomingDamage * 0.75);
+    let energyBonus = 0;
+
+    if (forcedResult === 'GOOD') {
+      res = 'GOOD';
+      finalDmg = Math.round(incomingDamage * 0.35);
+      energyBonus = 0;
+      soundEngine.dodgeGood();
+    } else if (currentP >= PERFECT_MIN && currentP <= PERFECT_MAX) {
+      res = 'PERFECT';
+      finalDmg = 0;
+      energyBonus = 1;
+      soundEngine.dodgePerfect();
+    } else if (currentP >= GOOD_MIN && currentP <= GOOD_MAX) {
+      res = 'GOOD';
+      finalDmg = Math.round(incomingDamage * 0.35);
+      energyBonus = 0;
+      soundEngine.dodgeGood();
+    } else {
+      res = 'MISS';
+      finalDmg = Math.round(incomingDamage * 0.75);
+      energyBonus = 0;
+      soundEngine.dodgeMiss();
+    }
+
+    setResolved(res);
+    window.setTimeout(() => {
+      onDodgeComplete(res, finalDmg, energyBonus);
+    }, 520);
+  };
 
   useEffect(() => {
     let lastTime = performance.now();
-    const speed = 0.14; // speed of moving cursor
+    // Smooth, readable speed (~1.6 seconds per full sweep across track)
+    const speed = 0.062;
 
     const loop = (time: number) => {
       if (resolvedRef.current) return;
-      const dt = time - lastTime;
+      const dt = Math.min(48, time - lastTime);
       lastTime = time;
 
       let nextPos = posRef.current + dirRef.current * speed * dt;
@@ -43,145 +89,154 @@ export const DodgeBar: React.FC<DodgeBarProps> = ({ incomingDamage, onDodgeCompl
       }
       posRef.current = nextPos;
       setPos(nextPos);
-      setDirection(dirRef.current);
 
       animRef.current = requestAnimationFrame(loop);
     };
 
     animRef.current = requestAnimationFrame(loop);
 
-    // Auto timeout if player doesn't react after 3.2 seconds: default MISS
-    const timeout = setTimeout(() => {
+    // Gentle 5-second safety fallback: Auto-Guards cleanly (GOOD) instead of punishing full-damage miss
+    const timeout = window.setTimeout(() => {
       if (!resolvedRef.current) {
-        handleTrigger();
+        resolveParry('GOOD');
       }
-    }, 3200);
+    }, 5000);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
-        handleTrigger();
+        resolveParry();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
       if (animRef.current) cancelAnimationFrame(animRef.current);
-      clearTimeout(timeout);
+      window.clearTimeout(timeout);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
-  const handleTrigger = () => {
-    if (resolvedRef.current) return;
-    resolvedRef.current = true;
-    if (animRef.current) cancelAnimationFrame(animRef.current);
+  const inPerfectZone = pos >= PERFECT_MIN && pos <= PERFECT_MAX;
+  const inGoodZone = !inPerfectZone && pos >= GOOD_MIN && pos <= GOOD_MAX;
 
-    const currentP = posRef.current;
-    let res: 'PERFECT' | 'GOOD' | 'MISS' = 'MISS';
-    let finalDmg = incomingDamage;
-    let energyBonus = 0;
-
-    if (currentP >= PERFECT_MIN && currentP <= PERFECT_MAX) {
-      res = 'PERFECT';
-      finalDmg = 0;
-      energyBonus = 1;
-      soundEngine.dodgePerfect();
-    } else if (currentP >= GOOD_MIN && currentP <= GOOD_MAX) {
-      res = 'GOOD';
-      finalDmg = Math.round(incomingDamage * 0.5);
-      energyBonus = 0;
-      soundEngine.dodgeGood();
-    } else {
-      res = 'MISS';
-      finalDmg = incomingDamage;
-      energyBonus = 0;
-      soundEngine.dodgeMiss();
-    }
-
-    setResolved(res);
-    setTimeout(() => {
-      onDodgeComplete(res, finalDmg, energyBonus);
-    }, 850);
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fadeIn">
-      <div className="w-full max-w-md bg-[#0b1024] border-2 border-amber-500 rounded-2xl p-5 shadow-[0_0_35px_rgba(255,215,0,0.4)] text-center relative overflow-hidden">
-        {/* Glow header */}
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-mono font-bold tracking-wider text-red-400 animate-pulse">
-            ⚠️ INCOMING ENEMY ATTACK ({incomingDamage} DMG)
-          </span>
-          <span className="text-xs font-mono text-cyan-300">PRESS SPACE / TAP</span>
-        </div>
-
-        <h3 className="text-xl font-black text-amber-300 font-serif mb-1 tracking-wide">
-          REAL-TIME DODGE REFLEX
-        </h3>
-        <p className="text-xs text-slate-300 mb-4">
-          Time the moving cursor inside the <span className="text-emerald-400 font-bold">PERFECT</span> gold zone to negate all damage and gain +1 Energy!
-        </p>
-
-        {/* Dodge Meter Track */}
-        <div className="relative w-full h-10 bg-slate-950 rounded-xl border border-slate-700 overflow-hidden mb-4 shadow-inner">
-          {/* Miss left zone */}
-          <div className="absolute left-0 top-0 bottom-0 w-[28%] bg-red-950/50 border-r border-red-500/30 flex items-center justify-center text-[10px] text-red-400/70 font-mono">
-            MISS
-          </div>
-
-          {/* Good left zone */}
-          <div className="absolute left-[28%] top-0 bottom-0 w-[16%] bg-amber-500/20 border-r border-amber-400/40 flex items-center justify-center text-[10px] text-amber-300 font-bold">
-            HALF
-          </div>
-
-          {/* PERFECT CENTER ZONE */}
-          <div className="absolute left-[44%] top-0 bottom-0 w-[12%] bg-gradient-to-r from-emerald-500/80 via-amber-400/90 to-emerald-500/80 border-x-2 border-amber-200 shadow-[0_0_15px_#FFD700] flex items-center justify-center text-[11px] font-black text-black">
-            PERFECT
-          </div>
-
-          {/* Good right zone */}
-          <div className="absolute left-[56%] top-0 bottom-0 w-[16%] bg-amber-500/20 border-r border-amber-400/40 flex items-center justify-center text-[10px] text-amber-300 font-bold">
-            HALF
-          </div>
-
-          {/* Miss right zone */}
-          <div className="absolute right-0 top-0 bottom-0 w-[28%] bg-red-950/50 flex items-center justify-center text-[10px] text-red-400/70 font-mono">
-            MISS
-          </div>
-
-          {/* The Moving Cursor */}
-          <div 
-            className="absolute top-0 bottom-0 w-2.5 bg-white shadow-[0_0_12px_#00E5FF] -translate-x-1/2 transition-transform pointer-events-none rounded-full"
-            style={{ left: `${pos}%` }}
-          >
-            <div className="w-full h-full bg-cyan-400 rounded-full animate-pulse" />
-          </div>
-        </div>
-
-        {/* Action Button */}
-        {!resolved ? (
+  const panelContent = (
+    <div
+      className={`w-full ${
+        inline
+          ? 'max-w-[330px] bg-[#090f26]/95 border-2 border-amber-400/90 rounded-2xl p-2.5 sm:p-3.5 shadow-[0_0_32px_rgba(251,191,36,0.45)]'
+          : 'max-w-md bg-[#0b1024] border-2 border-amber-500 rounded-2xl p-5 shadow-[0_0_35px_rgba(255,215,0,0.4)]'
+      } text-center relative overflow-hidden`}
+    >
+      {/* Header Row */}
+      <div className="flex items-center justify-between gap-1 mb-1.5">
+        <span className="text-[10px] sm:text-xs font-mono font-black tracking-wide text-rose-300 flex items-center gap-1">
+          <Shield size={12} className="text-amber-400 shrink-0" />
+          INCOMING {incomingDamage} DMG
+        </span>
+        {onEnableAutoGuard && !resolved && (
           <button
-            onClick={handleTrigger}
-            className="w-full py-3.5 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-black text-lg rounded-xl shadow-[0_0_20px_rgba(255,215,0,0.5)] active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
+            type="button"
+            onClick={() => {
+              onEnableAutoGuard();
+              resolveParry('GOOD');
+            }}
+            className="text-[9px] sm:text-[10px] font-mono text-cyan-300 hover:text-white underline cursor-pointer"
+            title="Switch to Turn-Based Auto-Guard (65% block automatically)"
           >
-            <span>⚡ DODGE NOW!</span>
-            <span className="text-xs font-mono bg-black/20 px-2 py-0.5 rounded">SPACE</span>
+            Auto-Guard
           </button>
-        ) : (
-          <div className={`p-3 rounded-xl font-black text-base animate-bounce ${
-            resolved === 'PERFECT' 
-              ? 'bg-emerald-500/20 border border-emerald-400 text-emerald-300' 
-              : resolved === 'GOOD' 
-              ? 'bg-amber-500/20 border border-amber-400 text-amber-300' 
-              : 'bg-red-500/20 border border-red-500 text-red-400'
-          }`}>
-            {resolved === 'PERFECT' && '✨ PERFECT DODGE! 0 DAMAGE & +1 ENERGY!'}
-            {resolved === 'GOOD' && `🛡️ GOOD DODGE! HALF DAMAGE TAKEN (${Math.round(incomingDamage * 0.5)} DMG)`}
-            {resolved === 'MISS' && `💥 MISS! FULL DAMAGE TAKEN (-${incomingDamage} DMG)`}
-          </div>
         )}
       </div>
+
+      {/* Fair Parry Track */}
+      <div className="relative w-full h-7 sm:h-9 bg-slate-950 rounded-xl border border-slate-700 overflow-hidden mb-2 shadow-inner">
+        {/* Outer Graze Left (0 - 16%) */}
+        <div className="absolute left-0 top-0 bottom-0 w-[16%] bg-slate-900/90 border-r border-slate-700/70" />
+
+        {/* Good Guard Left (16% - 36%) */}
+        <div className="absolute left-[16%] top-0 bottom-0 w-[20%] bg-cyan-500/20 border-r border-cyan-400/50 flex items-center justify-center text-[9px] text-cyan-300 font-mono font-bold">
+          GUARD
+        </div>
+
+        {/* PERFECT PARRY CENTER (36% - 64% -> 28% WIDE!) */}
+        <div
+          className={`absolute left-[36%] top-0 bottom-0 w-[28%] border-x-2 border-amber-200 flex items-center justify-center text-[10px] sm:text-[11px] font-black text-slate-950 transition-all ${
+            inPerfectZone
+              ? 'bg-gradient-to-r from-emerald-300 via-amber-300 to-emerald-300 shadow-[0_0_20px_#fbbf24]'
+              : 'bg-gradient-to-r from-emerald-500/80 via-amber-400/90 to-emerald-500/80'
+          }`}
+        >
+          PARRY
+        </div>
+
+        {/* Good Guard Right (64% - 84%) */}
+        <div className="absolute left-[64%] top-0 bottom-0 w-[20%] bg-cyan-500/20 border-r border-cyan-400/50 flex items-center justify-center text-[9px] text-cyan-300 font-mono font-bold">
+          GUARD
+        </div>
+
+        {/* Outer Graze Right (84% - 100%) */}
+        <div className="absolute right-0 top-0 bottom-0 w-[16%] bg-slate-900/90" />
+
+        {/* Smooth Glowing Cursor */}
+        <div
+          className={`absolute top-0 bottom-0 w-3 -translate-x-1/2 pointer-events-none rounded-full transition-colors ${
+            inPerfectZone
+              ? 'bg-white shadow-[0_0_16px_#ffffff]'
+              : inGoodZone
+              ? 'bg-cyan-300 shadow-[0_0_12px_#22d3ee]'
+              : 'bg-amber-400 shadow-[0_0_10px_#fbbf24]'
+          }`}
+          style={{ left: `${pos}%` }}
+        />
+      </div>
+
+      {/* Action Button or Result Banner */}
+      {!resolved ? (
+        <button
+          type="button"
+          onClick={() => resolveParry()}
+          className={`w-full py-2 sm:py-2.5 rounded-xl font-black text-xs sm:text-sm transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 ${
+            inPerfectZone
+              ? 'bg-gradient-to-r from-emerald-400 via-amber-300 to-emerald-400 text-slate-950 shadow-[0_0_22px_rgba(251,191,36,0.75)] scale-[1.02]'
+              : 'bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.4)]'
+          }`}
+        >
+          <Sparkles size={14} />
+          <span>SHIELD PARRY</span>
+          <span className="text-[9px] font-mono bg-black/20 px-1.5 py-0.5 rounded hidden sm:inline">
+            SPACE
+          </span>
+        </button>
+      ) : (
+        <div
+          className={`py-2 px-2.5 rounded-xl font-mono font-black text-[11px] sm:text-xs ${
+            resolved === 'PERFECT'
+              ? 'bg-emerald-500/25 border border-emerald-400 text-emerald-300'
+              : resolved === 'GOOD'
+              ? 'bg-cyan-500/25 border border-cyan-400 text-cyan-200'
+              : 'bg-amber-500/20 border border-amber-400 text-amber-200'
+          }`}
+        >
+          {resolved === 'PERFECT' && '✨ PERFECT PARRY! 0 DMG · +1⚡ · 120 COUNTER!'}
+          {resolved === 'GOOD' && `🛡️ GUARDED! 65% BLOCKED (-${Math.round(incomingDamage * 0.35)} HP)`}
+          {resolved === 'MISS' && `⚡ GRAZED! 25% REDUCED (-${Math.round(incomingDamage * 0.75)} HP)`}
+        </div>
+      )}
+    </div>
+  );
+
+  if (inline) {
+    return (
+      <div className="relative z-40 w-full flex items-center justify-center px-1 animate-fadeIn">
+        {panelContent}
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fadeIn">
+      {panelContent}
     </div>
   );
 };

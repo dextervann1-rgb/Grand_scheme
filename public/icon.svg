@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#142352"/>
+      <stop offset="55%" stop-color="#090e24"/>
+      <stop offset="100%" stop-color="#05070f"/>
+    </radialGradient>
+    <linearGradient id="goldCrown" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="50%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="cyanBeam" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="50%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <!-- Full-bleed dark cathedral background for safe maskable cropping -->
+  <rect width="512" height="512" fill="url(#bgGlow)"/>
+  <!-- Outer luminous octagonal seal inside safe zone -->
+  <circle cx="256" cy="256" r="158" fill="none" stroke="url(#cyanBeam)" stroke-width="5" stroke-opacity="0.55"/>
+  <circle cx="256" cy="256" r="144" fill="none" stroke="url(#goldCrown)" stroke-width="3" stroke-opacity="0.75"/>
+  <!-- Sacred Cross Core -->
+  <rect x="242" y="136" width="28" height="240" rx="6" fill="url(#cyanBeam)"/>
+  <rect x="176" y="210" width="160" height="28" rx="6" fill="url(#cyanBeam)"/>
+  <!-- VannDiamond Crown Emblem -->
+  <path d="M180 202 L202 152 L256 184 L310 152 L332 202 Z" fill="url(#goldCrown)" stroke="#fef9c3" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Center Diamond Core -->
+  <polygon points="256,192 278,224 256,256 234,224" fill="#fef9c3" stroke="#f59e0b" stroke-width="4"/>
+</svg>

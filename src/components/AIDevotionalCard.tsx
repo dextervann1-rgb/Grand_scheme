@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, Volume2, RefreshCw, BookOpen, Shield, Crown } from 'lucide-react';
 import { voiceNarrator } from '../sound/voiceNarrator';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface AIDevotionalCardProps {
   chapter: number;
@@ -11,6 +12,7 @@ export const AIDevotionalCard: React.FC<AIDevotionalCardProps> = ({
   chapter,
   onOpenVoiceSettings 
 }) => {
+  const { lang } = useLanguage();
   const [devotional, setDevotional] = useState<string>(
     "Stand firm in the armor of light. Even in the heart of Blackout Downtown, the Beacon burns unquenched — In Lumine Veritas!"
   );
@@ -30,6 +32,7 @@ export const AIDevotionalCard: React.FC<AIDevotionalCardProps> = ({
         body: JSON.stringify({
           chapter,
           verseRef: chapter === 1 ? 'Philippians 4:13' : chapter === 2 ? 'Judges 5:21' : 'Mark 3:17',
+          lang,
         }),
       });
 

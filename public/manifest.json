@@ -1,23 +1,33 @@
 {
   "id": "/",
-  "name": "ChristFire: OMEGA Grand Scheme - Beastie",
+  "name": "ChristFire: Omega Protocol",
   "short_name": "ChristFire",
-  "description": "Pray For Prey - Card Battle • IN LUMINE VERITAS • May Jesus Reign.",
+  "description": "Cyber-cathedral tactical scripture card battler with 1v1 combat, sacred relics, 6 campaign chapters, and Endless Omega Gauntlet.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "display_override": ["standalone", "minimal-ui"],
-  "prefer_related_applications": false,
-  "theme_color": "#05070F",
-  "background_color": "#05070F",
+  "orientation": "any",
+  "theme_color": "#05070f",
+  "background_color": "#05070f",
   "categories": ["games", "role-playing", "strategy"],
   "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    },
     {
       "src": "/assets/ic_launcher_512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/assets/ic_launcher.png",

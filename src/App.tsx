@@ -5,16 +5,19 @@
  * IN LUMINE VERITAS | May Jesus Reign
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   GameState, 
   ScreenType, 
   StrategyType, 
   Card, 
-  EnemyBoss 
+  HeroLeadId,
+  BattleDifficulty,
+  TacticalStance,
 } from './types';
 import { 
   BATTLE_CARDS, 
+  SACRED_WEAPON_CARDS,
   SAMANTHA_ASCENSION_CARD, 
   JOHN_THUNDER_ASCENSION_CARD,
   SILAS_UNCHAINED_ASCENSION_CARD,
@@ -29,27 +32,45 @@ import {
   CHAPTER_BOSSES, 
   INITIAL_MISSIONS, 
   INITIAL_ACHIEVEMENTS, 
-  INITIAL_LEADERBOARD 
+  INITIAL_LEADERBOARD,
+  HERO_LEAD_PASSIVES,
+  BATTLE_DIFFICULTIES,
 } from './data/characters';
+import { getCardMasteryRank } from './data/upgrades';
 import { soundEngine } from './sound/audio';
 import { 
   SamanthaCrownedPortrait, 
   BigBeastiePortrait, 
-  BossPortrait,
-  DarkHeartCrack,
   AppIconBadge,
   OFFICIAL_APP_ICON,
   SAMANTHA_CROWNED_HERO,
   BOSS_MALICE_IMG,
   BOSS_PHANTASM_IMG,
   BOSS_OVERLORD_IMG,
+  BOSS_MALAKOR_IMG,
+  BOSS_VESPERA_IMG,
+  BOSS_ARCHON_NULL_IMG,
   GLOOM_TROOPER_IMG,
   HeroAnimationState,
   BossAnimationState
 } from './components/CharacterPortraits';
-import { DodgeBar } from './components/DodgeBar';
 import { QuickTimeVerse } from './components/QuickTimeVerse';
-import { ComboMultiplierBadge } from './components/ComboMultiplierBadge';
+import { BattleArena, FlyingCardAttackFx, ImpactBurstFx, EnemyStrikeFx, getCardVfxTheme } from './components/BattleArena';
+import { SanctuaryBackdrop3D } from './components/SanctuaryBackdrop3D';
+import { BossIntroOverlay, BossIntroData, BossIntroAccentTone } from './components/BossIntroOverlay';
+import {
+  SacredRelic,
+  TACTICAL_STANCES,
+  pickThreeRandomRelics,
+  evaluateScriptureSynergy,
+  evaluateElementalReaction,
+  isBossInExecutionRange,
+  computeBossIntent,
+  getNextBossWeakpoint,
+  createBattleContract,
+  evaluateCombatGrade,
+  getArenaFieldResonance,
+} from './data/relicsAndSynergies';
 import { SoundTestModal } from './components/SoundTestModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { DailyStreakModal } from './components/DailyStreakModal';
@@ -70,15 +91,37 @@ import { OverlordAscensionView } from './components/OverlordAscensionView';
 import { PhantasmAscensionView } from './components/PhantasmAscensionView';
 import { AscensionRosterView } from './components/AscensionRosterView';
 import { MarketplaceView } from './components/MarketplaceView';
-import { BFFDexAIView } from './components/BFFDexAIView';
-import { WorkflowView } from './components/WorkflowView';
-import { AabIconView } from './components/AabIconView';
 import { LowkeyAbaddonArtView } from './components/LowkeyAbaddonArtView';
 import { TributeView } from './components/TributeView';
-import { AabTestView } from './components/AabTestView';
-import { AabGuideView } from './components/AabGuideView';
 import { DailyView } from './components/DailyView';
 import { SettingsScreenView } from './components/SettingsScreenView';
+import { LanguageMenu } from './components/LanguageMenu';
+import { RewardedAdModal } from './components/RewardedAdModal';
+import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
+import { QuickGuideModal } from './components/QuickGuideModal';
+import { BattleReplayModal, BattleReplayEvent } from './components/BattleReplayModal';
+import { getCurrentWeeklySeason, GuildRaidStatus } from './data/seasonalEvents';
+import { useLanguage } from './i18n/LanguageContext';
+import {
+  adMediation,
+  AdPlacementId,
+  STORE_SKU_CATALOG,
+  StoreSkuItem,
+} from './services/adMediation';
+import {
+  EXPANDED_CAMPAIGN_CHAPTERS,
+  DEFAULT_GHOST_CHALLENGERS,
+  GhostChallenger,
+  validateCustomDeck,
+  evaluateDailyStreakWithGraceShield,
+  handlePlayGamesPcHotkey,
+  submitVerifiedGauntletRun,
+  fetchVerifiedGhostChallengers,
+  verifyPlayBillingPurchase,
+  deleteCloudPlayerData,
+  fetchGuildRaidStatus,
+  contributeGuildRaidDamage,
+} from './christfire';
 import { 
   Volume2, 
   VolumeX, 
@@ -96,13 +139,19 @@ import {
   RotateCcw,
   Play,
   Mic,
-  Smartphone,
-  Bot
+  Swords,
+  Home,
+  Calendar,
+  Users,
+  Music,
+  HelpCircle,
+  ScrollText,
+  Menu,
+  X,
+  ArrowUpCircle
 } from 'lucide-react';
 
 const LOCAL_STORAGE_KEY = 'christfire_omega_v10_save';
-const SAVE_SCHEMA_VERSION = 1;
-type PersistenceStatus = 'new' | 'saved' | 'unavailable' | 'invalid';
 
 const DEFAULT_TASKS = [
   "✅ CF-001 Samantha — DONE v10.1",
@@ -135,8 +184,6 @@ const DEFAULT_STATE: GameState = {
   bossMax: 3500,
   bossShield: 500,
   bossMaxShield: 500,
-  enemyIntent: 'WATCHFUL — choose a card or defend',
-  enemyIntentDamage: 0,
   turn: 1,
   combo: 0,
   log: '',
@@ -166,9 +213,6 @@ const DEFAULT_STATE: GameState = {
   tankTurns: 0,
   phantasmUnlocked: false,
   stealthTurns: 0,
-  teamShield: 0,
-  armorTurns: 0,
-  radiantTurns: 0,
   playerId: 'CF-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
   devMode: false,
   haptics: true,
@@ -179,84 +223,109 @@ const DEFAULT_STATE: GameState = {
   dailyStreakDay: 1,
   lightPassActive: false,
   starterCrownUnlocked: false,
-  lastRunGrade: '',
   savedAt: new Date().toISOString(),
+  xp: 0,
+  level: 1,
+  autoGuard: false,
+  overdrive: 0,
+  lastVictoryStars: 3,
+  highestCombo: 0,
+  heroShield: 0,
+  bossBurnTurns: 0,
+  bossPhase: 1,
+  bossStaggered: false,
+  lastCardId: null,
+  rallyCooldown: 0,
+  activeRelics: [],
+  gauntletActive: false,
+  gauntletWave: 0,
+  bestGauntletWave: 0,
+  customDeckIds: [],
+  graceShieldCharges: 1,
+  activeChapterPassSeason: null,
+  activeGhostName: null,
+  activeHeroId: 'samantha',
+  battleDifficulty: 'STANDARD',
+  cardMastery: {},
+  cornerstoneUsed: false,
+  synergiesTriggeredCount: 0,
+  tacticalStance: 'ASSAULT',
+  lastElementTag: null,
 };
 
-const LEGACY_CARD_IDS: Record<string, string> = { c1: 'phil', c2: 'conqueror', c3: 'eph' };
-
-function normalizeInventory(raw: unknown): Card[] {
-  if (!Array.isArray(raw)) return INITIAL_INVENTORY.map(card => ({ ...card }));
-  return raw
-    .filter((card): card is Card => Boolean(card && typeof card === 'object' && typeof (card as Card).id === 'string'))
-    .map(card => ({ ...card, equipped: card.equipped ?? false }));
+function getPlayerRankTitle(level: number): string {
+  if (level >= 10) return 'Omega Warden';
+  if (level >= 7) return 'Covenant Champion';
+  if (level >= 4) return 'Lightbearer';
+  if (level >= 2) return 'Sentinel';
+  return 'Neophyte';
 }
 
-function readPersistedState(): Partial<GameState> | null {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const candidate = parsed as Record<string, unknown>;
-    if (candidate.schemaVersion !== undefined && candidate.schemaVersion !== SAVE_SCHEMA_VERSION) return null;
-    if (typeof candidate.screen !== 'string' || typeof candidate.fragments !== 'number' || !Number.isFinite(candidate.fragments) || candidate.fragments < 0 || candidate.fragments > 1_000_000_000 || !Array.isArray(candidate.inventory)) return null;
-    return candidate as Partial<GameState>;
-  } catch {
-    return null;
-  }
-}
-
-function getBattleHand(inventory: Card[]): Card[] {
-  const equipped = inventory.filter(card => card.equipped !== false);
-  const hand = equipped.length > 0 ? equipped : inventory.slice(0, 3);
-  return hand.map(card => {
-    const canonicalId = LEGACY_CARD_IDS[card.id];
-    const base = canonicalId ? BATTLE_CARDS.find(candidate => candidate.id === canonicalId) : undefined;
-    return base ? { ...base, ...card, id: canonicalId } : card;
-  });
-}
-
-function getEnemyIntent(boss: EnemyBoss, turn: number, defended = false): { label: string; damage: number } {
-  const phase = turn % 3;
-  if (defended) return { label: 'GLOOM RIPOSTE — defend to soften the blow', damage: Math.round(boss.attackPower * 0.7) };
-  if (phase === 1) return { label: 'SHADOW SURGE — heavy incoming damage', damage: boss.attackPower + 40 };
-  if (phase === 2) return { label: 'VEIL PULSE — steady incoming damage', damage: boss.attackPower + 20 };
-  return { label: 'DARK HEART STRIKE — incoming damage', damage: boss.attackPower };
+function getXpNeededForLevel(level: number): number {
+  return 180 + (level - 1) * 120;
 }
 
 export default function App() {
+  const { t, lang } = useLanguage();
   const [state, setState] = useState<GameState>(() => {
     try {
-      const parsed = readPersistedState();
-      if (parsed) {
-          const migratedInventory = normalizeInventory(parsed.inventory);
-          return {
-            ...DEFAULT_STATE,
-            ...parsed,
-            upgrades: parsed.upgrades || {},
-            unlockedNodes: parsed.unlockedNodes || [1, 2],
-            inventory: migratedInventory.length > 0 ? migratedInventory : INITIAL_INVENTORY.map(card => ({ ...card })),
+      const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const hiddenDevScreens: ScreenType[] = ['oracle', 'workflow', 'aab', 'aabtest', 'aabguide'];
+        const safeScreen: ScreenType = hiddenDevScreens.includes(parsed.screen) ? 'home' : (parsed.screen || 'home');
+        return { 
+          ...DEFAULT_STATE, 
+          ...parsed,
+          screen: safeScreen,
+          upgrades: parsed.upgrades || {},
+          unlockedNodes: parsed.unlockedNodes || [1, 2],
+          inventory: parsed.inventory && parsed.inventory.length > 0 ? parsed.inventory : INITIAL_INVENTORY,
           workflowTasks: parsed.workflowTasks && parsed.workflowTasks.length > 0 ? parsed.workflowTasks : DEFAULT_TASKS,
           overlordUnlocked: parsed.overlordUnlocked ?? false,
           tankTurns: parsed.tankTurns ?? 0,
           phantasmUnlocked: parsed.phantasmUnlocked ?? false,
           stealthTurns: parsed.stealthTurns ?? 0,
-          teamShield: parsed.teamShield ?? 0,
-          armorTurns: parsed.armorTurns ?? 0,
-          radiantTurns: parsed.radiantTurns ?? 0,
           playerId: parsed.playerId || DEFAULT_STATE.playerId,
-          devMode: parsed.devMode ?? false,
+          devMode: false,
           haptics: parsed.haptics ?? true,
           wins: parsed.wins ?? 0,
           bossRushProgress: parsed.bossRushProgress ?? 0,
           lastAdAt: parsed.lastAdAt ?? 0,
           tutorialCompleted: parsed.tutorialCompleted ?? false,
-            dailyStreakDay: parsed.dailyStreakDay ?? 1,
-            enemyIntent: parsed.enemyIntent || DEFAULT_STATE.enemyIntent,
-            enemyIntentDamage: parsed.enemyIntentDamage ?? 0,
-            lastRunGrade: parsed.lastRunGrade || '',
-          };
+          dailyStreakDay: parsed.dailyStreakDay ?? 1,
+          heroShield: parsed.heroShield ?? 0,
+          bossBurnTurns: parsed.bossBurnTurns ?? 0,
+          bossPhase: parsed.bossPhase ?? 1,
+          bossStaggered: parsed.bossStaggered ?? false,
+          lastCardId: parsed.lastCardId ?? null,
+          rallyCooldown: parsed.rallyCooldown ?? 0,
+          activeRelics: Array.isArray(parsed.activeRelics) ? parsed.activeRelics : [],
+          gauntletActive: parsed.gauntletActive ?? false,
+          gauntletWave: parsed.gauntletWave ?? 0,
+          bestGauntletWave: parsed.bestGauntletWave ?? 0,
+          customDeckIds: Array.isArray(parsed.customDeckIds) ? parsed.customDeckIds : [],
+          graceShieldCharges: typeof parsed.graceShieldCharges === 'number' ? parsed.graceShieldCharges : 1,
+          activeChapterPassSeason: parsed.activeChapterPassSeason ?? null,
+          activeGhostName: null,
+          activeHeroId: parsed.activeHeroId || 'samantha',
+          battleDifficulty: parsed.battleDifficulty || 'STANDARD',
+          cardMastery: parsed.cardMastery || {},
+          cornerstoneUsed: false,
+          synergiesTriggeredCount: parsed.synergiesTriggeredCount || 0,
+          missions: [
+            ...(Array.isArray(parsed.missions) ? parsed.missions : INITIAL_MISSIONS),
+            ...INITIAL_MISSIONS.filter(
+              (m) => !(Array.isArray(parsed.missions) && parsed.missions.some((pm: { id: string }) => pm.id === m.id))
+            ),
+          ],
+          achievements: [
+            ...(Array.isArray(parsed.achievements) ? parsed.achievements : INITIAL_ACHIEVEMENTS),
+            ...INITIAL_ACHIEVEMENTS.filter(
+              (a) => !(Array.isArray(parsed.achievements) && parsed.achievements.some((pa: { id: string }) => pa.id === a.id))
+            ),
+          ],
+        };
       }
     } catch {
       // fallback to default
@@ -264,39 +333,348 @@ export default function App() {
     return DEFAULT_STATE;
   });
 
-  const battleHand = getBattleHand(state.inventory || []);
-
   const [packResultText, setPackResultText] = useState<string | null>(null);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
   const [adMsg, setAdMsg] = useState<string | null>(null);
   const [adCooldownSec, setAdCooldownSec] = useState<number>(0);
   const [dailyMessage, setDailyMessage] = useState<string | null>(null);
   const [tutorialMessage, setTutorialMessage] = useState<string | null>(null);
-  const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>('new');
 
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [isDodging, setIsDodging] = useState<boolean>(false);
   const [pendingEnemyDamage, setPendingEnemyDamage] = useState<number>(0);
   const [showQte, setShowQte] = useState<boolean>(false);
-  // A battle epoch invalidates delayed callbacks from an earlier battle. The phase lock
-  // also prevents Play/Defend from being triggered during QTE, dodge, or resolution.
-  const battleEpochRef = useRef(0);
-  const battlePhaseRef = useRef<'ready' | 'qte' | 'resolution' | 'enemy-delay' | 'dodge'>('ready');
   const [screenShake, setScreenShake] = useState<boolean>(false);
   const [screenFlash, setScreenFlash] = useState<boolean>(false);
 
-  // Sprite animation states for combat visual impact
+  // Sprite & 1v1 Duel Flying Card VFX States
   const [heroAnimState, setHeroAnimState] = useState<HeroAnimationState>('idle');
   const [bossAnimState, setBossAnimState] = useState<BossAnimationState>('idle');
   const [heroFloatingText, setHeroFloatingText] = useState<string | null>(null);
   const [bossFloatingText, setBossFloatingText] = useState<string | null>(null);
+  const [flyingCardFx, setFlyingCardFx] = useState<FlyingCardAttackFx | null>(null);
+  const [impactBurstFx, setImpactBurstFx] = useState<ImpactBurstFx | null>(null);
+  const [enemyStrikeFx, setEnemyStrikeFx] = useState<EnemyStrikeFx | null>(null);
+  const [isAttackAnimating, setIsAttackAnimating] = useState<boolean>(false);
+  const [toastBanner, setToastBanner] = useState<{ title: string; subtitle: string } | null>(null);
+  const [relicChoices, setRelicChoices] = useState<SacredRelic[] | null>(null);
+  const [bossTaunt, setBossTaunt] = useState<string | null>(null);
+  const [pendingShieldRegen, setPendingShieldRegen] = useState<number>(0);
+  const [lastVictoryFragments, setLastVictoryFragments] = useState<number>(500);
+  const [victoryDoubled, setVictoryDoubled] = useState<boolean>(false);
+  const [tagPulseId, setTagPulseId] = useState<number>(0);
+  const [shieldBreakPulseId, setShieldBreakPulseId] = useState<number>(0);
+  const [reactionPulseId, setReactionPulseId] = useState<number>(0);
+  const [executionPulseId, setExecutionPulseId] = useState<number>(0);
+  const [arsenalTab, setArsenalTab] = useState<'weapons' | 'scriptures' | 'tactical'>('weapons');
+  const [cinemaStage, setCinemaStage] = useState<boolean>(false);
+  const [battleWeakpointHits, setBattleWeakpointHits] = useState<number>(0);
+  const [lastVictoryGradeInfo, setLastVictoryGradeInfo] = useState<{
+    grade: 'S+' | 'S' | 'A' | 'B';
+    label: string;
+    bonusMult: number;
+  }>({ grade: 'S', label: 'RADIANT TACTICIAN', bonusMult: 1.2 });
+  const [activeAdModal, setActiveAdModal] = useState<{
+    providerLabel: string;
+    placement: AdPlacementId;
+    rewardLabel: string;
+    rewardFragments: number;
+    isVictoryDoubler?: boolean;
+  } | null>(null);
+
+  const [ghostChallengers, setGhostChallengers] = useState<GhostChallenger[]>(DEFAULT_GHOST_CHALLENGERS);
+  const [guildRaidStatus, setGuildRaidStatus] = useState<GuildRaidStatus | null>(null);
+  const [bossIntro, setBossIntro] = useState<BossIntroData | null>(null);
+  const [battleDamageDealt, setBattleDamageDealt] = useState<number>(0);
+  const [battleParries, setBattleParries] = useState<number>(0);
+  const [battleSynergies, setBattleSynergies] = useState<number>(0);
+  const [battleGuardBreaks, setBattleGuardBreaks] = useState<number>(0);
+  const [battleDefeat, setBattleDefeat] = useState<{
+    bossName: string;
+    bossHpRemainingPct: number;
+    totalDamage: number;
+    peakCombo: number;
+    synergies: number;
+    parries: number;
+    guardBreaks: number;
+    tip: string;
+  } | null>(null);
+  const [battleReplayEvents, setBattleReplayEvents] = useState<BattleReplayEvent[]>([]);
+  const [showBattleReplay, setShowBattleReplay] = useState<boolean>(false);
+
+  const computeBossMaxPoise = (ch: number, diff: BattleDifficulty = 'STANDARD') => {
+    const base = ch >= 5 ? 140 : ch >= 3 ? 120 : 100;
+    const diffAdd = diff === 'OMEGA' ? 30 : diff === 'HEROIC' ? 15 : 0;
+    return base + diffAdd;
+  };
+
+  const appendReplayEvent = (ev: Omit<BattleReplayEvent, 'id'>) => {
+    setBattleReplayEvents((prev) => [
+      ...prev.slice(-49),
+      { ...ev, id: Date.now() + Math.floor(Math.random() * 1000) },
+    ]);
+  };
+
+  const buildBossIntro = (params: {
+    chapter: number;
+    hp: number;
+    shield: number;
+    attackPower: number;
+    gauntletWave?: number;
+    ghostHandle?: string | null;
+  }): BossIntroData => {
+    if (params.ghostHandle) {
+      return {
+        id: Date.now(),
+        name: params.ghostHandle,
+        subtitle: `Verified Gauntlet Rival · Wave ${params.gauntletWave || 1} Champion Build`,
+        encounterLabel: 'Ghost Duel',
+        warningLabel: 'WARNING · GHOST CHALLENGER',
+        portraitUrl: BOSS_PHANTASM_IMG,
+        portraitFilter: 'hue-rotate-[45deg] saturate-150',
+        hp: params.hp,
+        shield: params.shield,
+        attackPower: params.attackPower,
+        accentTone: 'cyan',
+      };
+    }
+
+    const ch = params.chapter;
+    const boss = CHAPTER_BOSSES[ch] || CHAPTER_BOSSES[1];
+    const expandedMeta = EXPANDED_CAMPAIGN_CHAPTERS.find((c) => c.chapterNumber === ch);
+    const isGauntlet = Boolean(params.gauntletWave && params.gauntletWave > 0);
+
+    const visualMap: Record<
+      number,
+      { img: string; filter?: string; tone: BossIntroAccentTone; fallbackSubtitle: string }
+    > = {
+      0: {
+        img: GLOOM_TROOPER_IMG,
+        tone: 'violet',
+        fallbackSubtitle: 'Dark Hearts Shadow Vanguard · Prey Skirmish',
+      },
+      1: {
+        img: BOSS_MALICE_IMG,
+        tone: 'crimson',
+        fallbackSubtitle: 'Commander of the Gloom Vanguard · Blackout Downtown',
+      },
+      2: {
+        img: BOSS_PHANTASM_IMG,
+        tone: 'violet',
+        fallbackSubtitle: 'Phantom Assassin of Neon Shadows · Glide Stride',
+      },
+      3: {
+        img: BOSS_OVERLORD_IMG,
+        tone: 'crimson',
+        fallbackSubtitle: 'Sovereign of the Ancient Source Citadel · Trinity Beam',
+      },
+      4: {
+        img: BOSS_MALAKOR_IMG,
+        tone: 'orange',
+        fallbackSubtitle: expandedMeta?.sectorTheme || 'The Obsidian Nave · Phase 2 +20% ATK',
+      },
+      5: {
+        img: BOSS_VESPERA_IMG,
+        tone: 'cyan',
+        fallbackSubtitle: expandedMeta?.sectorTheme || 'Iron Bell Foundry · Phase 2 +25% ATK',
+      },
+      6: {
+        img: BOSS_ARCHON_NULL_IMG,
+        tone: 'amber',
+        fallbackSubtitle: expandedMeta?.sectorTheme || 'Sanctum of the Omega Crown · Phase 2 +30% ATK',
+      },
+    };
+
+    const visual = visualMap[ch] || visualMap[1];
+
+    return {
+      id: Date.now(),
+      name: isGauntlet ? `${boss.name} · W${params.gauntletWave}` : boss.name,
+      subtitle: isGauntlet
+        ? `Endless Omega Gauntlet Wave ${params.gauntletWave} · ${getCurrentWeeklySeason().modifierTag}`
+        : visual.fallbackSubtitle,
+      encounterLabel: isGauntlet
+        ? `Gauntlet Wave ${params.gauntletWave}`
+        : ch === 0
+        ? 'Prey Skirmish'
+        : `Chapter ${ch}`,
+      warningLabel: isGauntlet ? 'WARNING · OMEGA GAUNTLET BOSS' : 'WARNING · BOSS ENCOUNTER',
+      portraitUrl: visual.img,
+      portraitFilter: visual.filter,
+      hp: params.hp,
+      shield: params.shield,
+      attackPower: params.attackPower,
+      accentTone: visual.tone,
+    };
+  };
+
+  useEffect(() => {
+    adMediation.initGoogleH5Ads();
+    fetchVerifiedGhostChallengers().then((ghosts) => {
+      if (ghosts.length > 0) setGhostChallengers(ghosts);
+    });
+    fetchGuildRaidStatus().then((raid) => {
+      if (raid) setGuildRaidStatus(raid);
+    });
+  }, []);
+
+  const showToast = (title: string, subtitle: string) => {
+    setToastBanner({ title, subtitle });
+    window.setTimeout(() => {
+      setToastBanner((curr) => (curr?.title === title && curr?.subtitle === subtitle ? null : curr));
+    }, 3600);
+  };
+
+  // Dynamic Intelligent Adaptive Boss Intent for current turn / phase / player pattern
+  const currentBossIntent = useMemo(() => {
+    const boss = CHAPTER_BOSSES[state.chapter] || CHAPTER_BOSSES[1];
+    const expandedMeta = EXPANDED_CAMPAIGN_CHAPTERS.find((c) => c.chapterNumber === state.chapter);
+    const phase2AtkBonusPct = expandedMeta ? expandedMeta.bossPhase2EnrageAtkBonusPct : 20;
+    const diffConfig = BATTLE_DIFFICULTIES[state.battleDifficulty || 'STANDARD'];
+    const gauntletAtkScale = state.gauntletActive ? Math.max(0, (state.gauntletWave || 1) - 1) * 18 : 0;
+    return computeBossIntent(
+      boss.attackPower + gauntletAtkScale,
+      state.turn || 1,
+      (state.bossPhase || 1) === 2,
+      Boolean(state.bossStaggered),
+      phase2AtkBonusPct,
+      diffConfig.bossAtkMult,
+      {
+        heroShield: state.heroShield || 0,
+        heroHpRatio: state.hp / Math.max(1, state.maxHp),
+        combo: state.combo || 0,
+        bossShieldRatio: state.bossMaxShield > 0 ? state.bossShield / state.bossMaxShield : 0,
+        recentTags: state.recentCardTags || [],
+      }
+    );
+  }, [
+    state.chapter,
+    state.turn,
+    state.bossPhase,
+    state.bossStaggered,
+    state.gauntletActive,
+    state.gauntletWave,
+    state.battleDifficulty,
+    state.heroShield,
+    state.hp,
+    state.maxHp,
+    state.combo,
+    state.bossShield,
+    state.bossMaxShield,
+    state.recentCardTags,
+  ]);
+
+  // 2-Turn Boss Intent Forecast (Preview upcoming turn+1 move so players can plan Aegis, Focus, or Interrupts!)
+  const nextBossIntent = useMemo(() => {
+    const boss = CHAPTER_BOSSES[state.chapter] || CHAPTER_BOSSES[1];
+    const expandedMeta = EXPANDED_CAMPAIGN_CHAPTERS.find((c) => c.chapterNumber === state.chapter);
+    const phase2AtkBonusPct = expandedMeta ? expandedMeta.bossPhase2EnrageAtkBonusPct : 20;
+    const diffConfig = BATTLE_DIFFICULTIES[state.battleDifficulty || 'STANDARD'];
+    const gauntletAtkScale = state.gauntletActive ? Math.max(0, (state.gauntletWave || 1) - 1) * 18 : 0;
+    return computeBossIntent(
+      boss.attackPower + gauntletAtkScale,
+      (state.turn || 1) + 1,
+      (state.bossPhase || 1) === 2,
+      false,
+      phase2AtkBonusPct,
+      diffConfig.bossAtkMult,
+      {
+        heroShield: state.heroShield || 0,
+        heroHpRatio: state.hp / Math.max(1, state.maxHp),
+        combo: state.combo || 0,
+        bossShieldRatio: state.bossMaxShield > 0 ? state.bossShield / state.bossMaxShield : 0,
+        recentTags: state.recentCardTags || [],
+      }
+    );
+  }, [
+    state.chapter,
+    state.turn,
+    state.bossPhase,
+    state.gauntletActive,
+    state.gauntletWave,
+    state.battleDifficulty,
+    state.heroShield,
+    state.hp,
+    state.maxHp,
+    state.combo,
+    state.bossShield,
+    state.bossMaxShield,
+    state.recentCardTags,
+  ]);
+
+  // Full pool of unique cards available for the Custom 8-Card Deck Builder
+  const availableDeckCards = useMemo(() => {
+    const seen = new Set<string>();
+    const pool: Card[] = [];
+    for (const card of [...BATTLE_CARDS, ...SACRED_WEAPON_CARDS, ...(state.inventory || [])]) {
+      if (!seen.has(card.id) && card.id !== 'c1') {
+        seen.add(card.id);
+        pool.push(card);
+      }
+    }
+    return pool;
+  }, [state.inventory]);
+
+  // Active 1v1 combat hand: respects saved legal Custom 8-Card Deck when configured
+  const playableHand = useMemo(() => {
+    const customIds = state.customDeckIds || [];
+    if (customIds.length === 8 && validateCustomDeck(customIds).valid) {
+      const cardById = new Map(availableDeckCards.map((c) => [c.id, c]));
+      const customCards = customIds.map((id) => cardById.get(id)).filter((c): c is Card => Boolean(c));
+      if (customCards.length === 8) {
+        return customCards;
+      }
+    }
+    const equippedAscension = (state.inventory || []).filter(
+      (c) => c.equipped && (c.isAscension || c.tier === 'Mythic' || c.tier === 'Covenant') && c.id !== 'c1'
+    );
+    const seen = new Set<string>();
+    const combined: Card[] = [];
+    for (const card of [...equippedAscension, ...BATTLE_CARDS]) {
+      if (!seen.has(card.id)) {
+        seen.add(card.id);
+        combined.push(card);
+      }
+    }
+    return combined;
+  }, [state.customDeckIds, state.inventory, availableDeckCards]);
+
+  const handleSaveCustomDeck = (cardIds: string[]) => {
+    soundEngine.powerUp();
+    setState((prev) => ({
+      ...prev,
+      customDeckIds: cardIds,
+      log: cardIds.length === 8
+        ? '🃏 Custom 8-Card Tactical Deck locked in for Campaign & Gauntlet!'
+        : '🃏 Reset to automatic Fellowship battle hand.',
+    }));
+  };
+
+  const handleSelectHero = (heroId: HeroLeadId) => {
+    soundEngine.powerUp();
+    const heroMeta = HERO_LEAD_PASSIVES[heroId];
+    setState((prev) => ({
+      ...prev,
+      activeHeroId: heroId,
+      log: `👑 Battle Leader switched to ${heroMeta.displayName} (${heroMeta.passiveTitle}: ${heroMeta.shortPerk})!`,
+    }));
+    showToast(`👑 ${heroMeta.shortName} LEADS!`, `${heroMeta.passiveTitle} · ${heroMeta.shortPerk}`);
+  };
+
+  const handleSelectDifficulty = (difficulty: BattleDifficulty) => {
+    soundEngine.click();
+    const diff = BATTLE_DIFFICULTIES[difficulty];
+    setState((prev) => ({
+      ...prev,
+      battleDifficulty: difficulty,
+      log: `⚔️ Battle Difficulty set to ${diff.label.toUpperCase()} (${diff.summary}).`,
+    }));
+  };
 
   const triggerHeroAnimation = (anim: HeroAnimationState, text?: string | null, durationMs = 600) => {
     setHeroAnimState(anim);
     if (text) setHeroFloatingText(text);
-    const epoch = battleEpochRef.current;
     setTimeout(() => {
-      if (epoch !== battleEpochRef.current) return;
       setHeroAnimState('idle');
       if (text) setHeroFloatingText(null);
     }, durationMs);
@@ -305,9 +683,7 @@ export default function App() {
   const triggerBossAnimation = (anim: BossAnimationState, text?: string | null, durationMs = 600) => {
     setBossAnimState(anim);
     if (text) setBossFloatingText(text);
-    const epoch = battleEpochRef.current;
     setTimeout(() => {
-      if (epoch !== battleEpochRef.current) return;
       setBossAnimState('idle');
       if (text) setBossFloatingText(null);
     }, durationMs);
@@ -322,19 +698,27 @@ export default function App() {
   const [settingsInitialTab, setSettingsInitialTab] = useState<'settings' | 'privacy'>('settings');
   const [showArtModal, setShowArtModal] = useState<'icon' | 'samantha' | null>(null);
   const [showVoiceModal, setShowVoiceModal] = useState<boolean>(false);
+  const [showQuickGuide, setShowQuickGuide] = useState<boolean>(false);
+  const [showUtilityMenu, setShowUtilityMenu] = useState<boolean>(false);
   const [narrateVerses, setNarrateVerses] = useState<boolean>(true);
-  const [showMoreNav, setShowMoreNav] = useState<boolean>(false);
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('christfire_music_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
 
   // Sync state to local storage on every change
   useEffect(() => {
     try {
       localStorage.setItem(
         LOCAL_STORAGE_KEY,
-        JSON.stringify({ ...state, schemaVersion: SAVE_SCHEMA_VERSION, savedAt: new Date().toISOString() })
+        JSON.stringify({ ...state, savedAt: new Date().toISOString() })
       );
-      setPersistenceStatus('saved');
     } catch {
-      setPersistenceStatus('unavailable');
+      // ignore
     }
   }, [state]);
 
@@ -344,21 +728,50 @@ export default function App() {
       const elapsed = Math.floor((Date.now() - (state.lastAdAt || 0)) / 1000);
       const rem = Math.max(0, 30 - elapsed);
       setAdCooldownSec(rem);
-      return rem;
     };
-    const remaining = updateCooldown();
-    if (remaining <= 0) return;
-    const timer = setTimeout(updateCooldown, 1000);
-    return () => clearTimeout(timer);
+    updateCooldown();
+    const timer = setInterval(updateCooldown, 1000);
+    return () => clearInterval(timer);
   }, [state.lastAdAt]);
 
-  // Sync sound engine and voice narrator options
+  // Sync sound engine, adaptive soundtrack, and voice narrator options
   useEffect(() => {
     soundEngine.setSoundEnabled(state.sound);
+    soundEngine.setMusicEnabled(musicEnabled);
     soundEngine.setVolume(state.vol);
     voiceNarrator.setEnabled(state.sound);
     voiceNarrator.setVolume(state.vol);
-  }, [state.sound, state.vol]);
+  }, [state.sound, state.vol, musicEnabled]);
+
+  useEffect(() => {
+    if (!state.sound || !musicEnabled) {
+      soundEngine.stopMusic();
+      return;
+    }
+    if (state.screen === 'battle') {
+      soundEngine.setMusicMode((state.bossPhase || 1) >= 2 ? 'phase2' : 'battle');
+    } else {
+      soundEngine.setMusicMode('lobby');
+    }
+  }, [state.screen, state.bossPhase, state.sound, musicEnabled]);
+
+  useEffect(() => {
+    return () => soundEngine.stopMusic();
+  }, []);
+
+  const toggleMusic = () => {
+    const next = !musicEnabled;
+    setMusicEnabled(next);
+    soundEngine.setMusicEnabled(next);
+    try {
+      localStorage.setItem('christfire_music_enabled', String(next));
+    } catch {
+      // ignore
+    }
+    if (next && state.sound) {
+      soundEngine.click();
+    }
+  };
 
   const triggerHaptic = (ms = 20) => {
     if (state.haptics !== false && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -383,6 +796,9 @@ export default function App() {
   // Nav helpers
   const goToScreen = (s: ScreenType) => {
     soundEngine.click();
+    if (s !== 'battle') {
+      setBossIntro(null);
+    }
     setState(prev => ({ ...prev, screen: s, log: '' }));
   };
 
@@ -711,97 +1127,528 @@ export default function App() {
     }));
   };
 
-  const handleAddWorkflowTask = (task: string) => {
-    soundEngine.click();
-    setState(prev => ({
-      ...prev,
-      workflowTasks: [...prev.workflowTasks, task]
-    }));
-  };
-
-  const handleSpeakVerse = (text: string) => {
-    voiceNarrator.speak(text);
-    if ('speechSynthesis' in window) {
-      try {
-        const u = new SpeechSynthesisUtterance(text);
-        window.speechSynthesis.speak(u);
-      } catch {}
-    }
-  };
-
   const handleActivateQuadAscension = () => {
     soundEngine.crown();
     triggerScreenFlash();
     triggerHeroAnimation('crown', '🔺 QUAD ASCENSION!', 900);
     setState(prev => ({
       ...prev,
-      hp: prev.maxHp,
+      hp: 1000,
       energy: 5,
       faith: prev.faith + 100,
       log: '🔺 QUAD ASCENSION! Samantha + LOWKEY + ABADDON + BEASTIE = +75% all, full heal, 4000 DMG!',
     }));
   };
 
-  // BATTLE START (With CF-009 Brenda & Benjamin Blessings active)
+  // BATTLE START (With Lead Hero Passives, Difficulty Modifiers, Forge Upgrades & Relic Draft)
   const startBattle = (ch: number) => {
     soundEngine.click();
     soundEngine.verse();
     const boss = CHAPTER_BOSSES[ch] || CHAPTER_BOSSES[1];
-    battleEpochRef.current += 1;
-    battlePhaseRef.current = 'ready';
-    setShowQte(false);
+    const diffConfig = BATTLE_DIFFICULTIES[state.battleDifficulty || 'STANDARD'];
+    const scaledBossHp = Math.round(boss.hp * diffConfig.bossHpMult);
+    const scaledBossShield = Math.round(boss.shield * diffConfig.bossHpMult);
+    const scaledBossAtk = Math.round(boss.attackPower * diffConfig.bossAtkMult);
+    const maxPoise = computeBossMaxPoise(ch, state.battleDifficulty || 'STANDARD');
+
     setIsDodging(false);
+    setIsAttackAnimating(false);
+    setFlyingCardFx(null);
+    setImpactBurstFx(null);
+    setEnemyStrikeFx(null);
+    setBossTaunt(null);
+    setPendingShieldRegen(0);
+    setVictoryDoubled(false);
+    setBattleDamageDealt(0);
+    setBattleParries(0);
+    setBattleSynergies(0);
+    setBattleGuardBreaks(0);
+    setBattleWeakpointHits(0);
+    setBattleDefeat(null);
+    setBattleReplayEvents([]);
+    setShowBattleReplay(false);
+
     setState(prev => {
-      const benjaminFaithBonus = 50; // Beastie leads OMEGA (+50 Faith)
-      const brendaHpBonus = 100; // Brenda Blessing: +100 HP start of battle
+      const upgrades = prev.upgrades || {};
+      const leadHero: HeroLeadId = prev.activeHeroId || 'samantha';
+      const benjaminFaithBonus = 50;
+      const brendaHpBonus = 100;
+      const verse1HpBonus = (upgrades['verse1'] || 0) * 100;
+      const peterHpBonus = leadHero === 'peter' ? 200 : 0;
+      const sam1StartAegis = (upgrades['sam1'] || 0) * 100 + (leadHero === 'samantha' ? 150 : 0);
+      const omegaEnergyLvl = upgrades['omega_energy'] || 0;
+      const maxEnergy = 5 + (omegaEnergyLvl >= 1 ? 1 : 0);
+      const silasEnergyBonus = leadHero === 'silas' ? 1 : 0;
+      const startEnergy = Math.min(maxEnergy, 3 + (omegaEnergyLvl >= 2 ? 1 : 0) + silasEnergyBonus);
+      const maxHp = 1000 + brendaHpBonus + verse1HpBonus + peterHpBonus;
+
       return {
         ...prev,
         chapter: ch,
-        bossHp: boss.hp,
-        bossMax: boss.hp,
-        bossShield: boss.shield,
-        bossMaxShield: boss.shield,
-        enemyIntent: getEnemyIntent(boss, 1).label,
-        enemyIntentDamage: getEnemyIntent(boss, 1).damage,
-        hp: 1000 + brendaHpBonus,
-        maxHp: 1000 + brendaHpBonus,
+        bossHp: scaledBossHp,
+        bossMax: scaledBossHp,
+        bossShield: scaledBossShield,
+        bossMaxShield: scaledBossShield,
+        bossPoise: maxPoise,
+        bossMaxPoise: maxPoise,
+        bossWeakpoint: 'SHATTER',
+        bossAdaptedResistance: null,
+        extraActions: 0,
+        tagSwapCooldown: 0,
+        activeContract: createBattleContract(ch + Date.now()),
+        thornReflectTurns: 0,
+        recentCardTags: [],
+        tacticalFocusCooldown: 0,
+        focusEmpowered: false,
+        hp: maxHp,
+        maxHp,
+        heroShield: sam1StartAegis,
         faith: prev.faith + benjaminFaithBonus,
-        energy: 3,
-        maxEnergy: 5,
+        energy: startEnergy,
+        maxEnergy,
+        overdrive: 25,
         turn: 1,
         verses: 0,
         combo: 0,
-        teamShield: 0,
-        armorTurns: 0,
-        radiantTurns: 0,
+        stunned: false,
+        paralyzed: 0,
         crownUsed: false,
-        log: `⚔️ Entering Chapter ${ch} Arena! ${boss.name} looms. 💖 Brenda Blessing active (+100 HP)! 👑 Benjamin Blessing active (+50 Faith)!`,
+        cornerstoneUsed: false,
+        bossBurnTurns: 0,
+        bossPhase: 1,
+        bossStaggered: false,
+        lastCardId: null,
+        lastElementTag: null,
+        tacticalStance: prev.tacticalStance || 'ASSAULT',
+        rallyCooldown: 0,
+        activeRelics: [],
+        gauntletActive: false,
+        gauntletWave: 0,
+        activeGhostName: null,
+        log: `⚔️ Chapter ${ch} (${diffConfig.label}): ${boss.name} confronts ${HERO_LEAD_PASSIVES[leadHero].shortName}! Choose a Sacred Relic Blessing.`,
         screen: 'battle',
       };
     });
     setSelectedCardId(null);
+    setRelicChoices(pickThreeRandomRelics([]));
+    setBossIntro(
+      buildBossIntro({
+        chapter: ch,
+        hp: scaledBossHp,
+        shield: scaledBossShield,
+        attackPower: scaledBossAtk,
+      })
+    );
+
+    if (narrateVerses && state.sound) {
+      const warmList = playableHand.slice(0, 5).map((c) => `${c.scripture}. ${c.txt}`);
+      voiceNarrator.prewarmVerses(warmList);
+    }
   };
 
-  // CARD SELECTION & PLAY
+  // ENDLESS OMEGA GAUNTLET MODE (Infinite Wave Scaling + Weekly Rotating Season Modifiers)
+  const startGauntlet = (wave = 1, carryRelics: string[] = []) => {
+    soundEngine.click();
+    soundEngine.crown();
+    const waveChapter = ((wave - 1) % 6) + 1;
+    const boss = CHAPTER_BOSSES[waveChapter] || CHAPTER_BOSSES[1];
+    const diffConfig = BATTLE_DIFFICULTIES[state.battleDifficulty || 'STANDARD'];
+    const weeklySeason = getCurrentWeeklySeason();
+    const scaledBossHp = Math.round((2600 + wave * 950) * diffConfig.bossHpMult * weeklySeason.bossHpMult);
+    const scaledBossShield = Math.round((350 + wave * 150) * diffConfig.bossHpMult * weeklySeason.bossShieldMult);
+    const scaledBossAtk = Math.round((boss.attackPower + Math.max(0, wave - 1) * 18) * diffConfig.bossAtkMult);
+    const maxPoise = computeBossMaxPoise(waveChapter, state.battleDifficulty || 'STANDARD') + Math.min(40, (wave - 1) * 10);
+
+    setIsDodging(false);
+    setIsAttackAnimating(false);
+    setFlyingCardFx(null);
+    setImpactBurstFx(null);
+    setEnemyStrikeFx(null);
+    setBossTaunt(null);
+    setPendingShieldRegen(0);
+    setVictoryDoubled(false);
+    setBattleDamageDealt(0);
+    setBattleParries(0);
+    setBattleSynergies(0);
+    setBattleGuardBreaks(0);
+    setBattleWeakpointHits(0);
+    setBattleDefeat(null);
+    setBattleReplayEvents([]);
+    setShowBattleReplay(false);
+
+    setState(prev => {
+      const upgrades = prev.upgrades || {};
+      const leadHero: HeroLeadId = prev.activeHeroId || 'samantha';
+      const verse1HpBonus = (upgrades['verse1'] || 0) * 100;
+      const peterHpBonus = leadHero === 'peter' ? 200 : 0;
+      const sam1StartAegis = (upgrades['sam1'] || 0) * 100 + (leadHero === 'samantha' ? 150 : 0);
+      const omegaEnergyLvl = upgrades['omega_energy'] || 0;
+      const maxEnergy = 5 + (omegaEnergyLvl >= 1 ? 1 : 0) + (carryRelics.includes('thunder_conduit') ? 1 : 0);
+      const startEnergy = Math.min(
+        maxEnergy,
+        3 +
+          (omegaEnergyLvl >= 2 ? 1 : 0) +
+          (carryRelics.includes('thunder_conduit') ? 1 : 0) +
+          (leadHero === 'silas' ? 1 : 0) +
+          weeklySeason.startEnergyBonus
+      );
+      const maxHp = 1100 + verse1HpBonus + peterHpBonus;
+      const carriedHp = wave > 1
+        ? Math.min(maxHp, Math.max(Math.round(maxHp * 0.4), prev.hp + Math.round(maxHp * 0.4)))
+        : maxHp;
+      const aegisCarry = sam1StartAegis + (carryRelics.includes('aegis_antioch') ? 200 : 0);
+
+      return {
+        ...prev,
+        chapter: waveChapter,
+        bossHp: scaledBossHp,
+        bossMax: scaledBossHp,
+        bossShield: scaledBossShield,
+        bossMaxShield: scaledBossShield,
+        bossPoise: maxPoise,
+        bossMaxPoise: maxPoise,
+        bossWeakpoint: getNextBossWeakpoint(undefined, wave),
+        bossAdaptedResistance: null,
+        extraActions: 0,
+        tagSwapCooldown: 0,
+        activeContract: createBattleContract(wave * 7 + Date.now()),
+        thornReflectTurns: 0,
+        recentCardTags: [],
+        tacticalFocusCooldown: 0,
+        focusEmpowered: false,
+        hp: carriedHp,
+        maxHp,
+        heroShield: aegisCarry,
+        energy: startEnergy,
+        maxEnergy,
+        overdrive: wave > 1 ? Math.min(100, Math.max(25, prev.overdrive || 25)) : 25,
+        turn: 1,
+        verses: wave > 1 ? prev.verses : 0,
+        combo: 0,
+        stunned: false,
+        paralyzed: 0,
+        crownUsed: false,
+        cornerstoneUsed: false,
+        bossBurnTurns: 0,
+        bossPhase: 1,
+        bossStaggered: false,
+        lastCardId: null,
+        lastElementTag: null,
+        tacticalStance: prev.tacticalStance || 'ASSAULT',
+        rallyCooldown: 0,
+        activeRelics: carryRelics,
+        gauntletActive: true,
+        gauntletWave: wave,
+        activeGhostName: null,
+        log: `♾️ OMEGA GAUNTLET WAVE ${wave} (${diffConfig.label}): ${boss.name} (${scaledBossHp.toLocaleString()} HP) emerges! Draft a Sacred Relic!`,
+        screen: 'battle',
+      };
+    });
+    setSelectedCardId(null);
+    setRelicChoices(pickThreeRandomRelics(carryRelics));
+    setBossIntro(
+      buildBossIntro({
+        chapter: waveChapter,
+        hp: scaledBossHp,
+        shield: scaledBossShield,
+        attackPower: scaledBossAtk,
+        gauntletWave: wave,
+      })
+    );
+
+    if (narrateVerses && state.sound) {
+      const warmList = playableHand.slice(0, 5).map((c) => `${c.scripture}. ${c.txt}`);
+      voiceNarrator.prewarmVerses(warmList);
+    }
+  };
+
+  // ASYNCHRONOUS VERIFIED GHOST CHALLENGER 1v1 DUEL
+  const startGhostBattle = (ghost: GhostChallenger) => {
+    soundEngine.click();
+    soundEngine.thunder();
+    const diffConfig = BATTLE_DIFFICULTIES[state.battleDifficulty || 'STANDARD'];
+    const ghostHp = Math.round((3200 + ghost.waveCleared * 700) * diffConfig.bossHpMult);
+    const ghostShield = Math.round((450 + ghost.waveCleared * 110) * diffConfig.bossHpMult);
+    const maxPoise = computeBossMaxPoise(Math.min(6, Math.max(1, ghost.waveCleared)), state.battleDifficulty || 'STANDARD');
+
+    setIsDodging(false);
+    setIsAttackAnimating(false);
+    setFlyingCardFx(null);
+    setImpactBurstFx(null);
+    setEnemyStrikeFx(null);
+    setBossTaunt(null);
+    setPendingShieldRegen(0);
+    setVictoryDoubled(false);
+    setBattleDamageDealt(0);
+    setBattleParries(0);
+    setBattleSynergies(0);
+    setBattleGuardBreaks(0);
+    setBattleWeakpointHits(0);
+    setBattleDefeat(null);
+    setBattleReplayEvents([]);
+    setShowBattleReplay(false);
+
+    setState((prev) => {
+      const upgrades = prev.upgrades || {};
+      const leadHero: HeroLeadId = prev.activeHeroId || 'samantha';
+      const maxHp = 1100 + (upgrades['verse1'] || 0) * 100 + (leadHero === 'peter' ? 200 : 0);
+      const sam1StartAegis = (upgrades['sam1'] || 0) * 100 + (leadHero === 'samantha' ? 150 : 0);
+      const omegaEnergyLvl = upgrades['omega_energy'] || 0;
+      const maxEnergy = 5 + (omegaEnergyLvl >= 1 ? 1 : 0);
+      const startEnergy = Math.min(maxEnergy, 3 + (omegaEnergyLvl >= 2 ? 1 : 0) + (leadHero === 'silas' ? 1 : 0));
+
+      return {
+        ...prev,
+        chapter: Math.min(6, Math.max(1, ghost.waveCleared)),
+        bossHp: ghostHp,
+        bossMax: ghostHp,
+        bossShield: ghostShield,
+        bossMaxShield: ghostShield,
+        bossPoise: maxPoise,
+        bossMaxPoise: maxPoise,
+        bossWeakpoint: 'PIERCE',
+        bossAdaptedResistance: null,
+        extraActions: 0,
+        tagSwapCooldown: 0,
+        activeContract: createBattleContract(ghost.waveCleared * 13 + Date.now()),
+        thornReflectTurns: 0,
+        recentCardTags: [],
+        tacticalFocusCooldown: 0,
+        focusEmpowered: false,
+        hp: maxHp,
+        maxHp,
+        heroShield: sam1StartAegis,
+        energy: startEnergy,
+        maxEnergy,
+        overdrive: 30,
+        turn: 1,
+        verses: 0,
+        combo: 0,
+        stunned: false,
+        paralyzed: 0,
+        crownUsed: false,
+        cornerstoneUsed: false,
+        bossBurnTurns: 0,
+        bossPhase: 1,
+        bossStaggered: false,
+        lastCardId: null,
+        lastElementTag: null,
+        tacticalStance: prev.tacticalStance || 'ASSAULT',
+        rallyCooldown: 0,
+        activeRelics: [],
+        gauntletActive: false,
+        gauntletWave: ghost.waveCleared,
+        activeGhostName: ghost.playerHandle,
+        log: `👻 GHOST DUEL: ${ghost.playerHandle} (Wave ${ghost.waveCleared} · ${ghost.score.toLocaleString()} PTS) challenges you!`,
+        screen: 'battle',
+      };
+    });
+    setSelectedCardId(null);
+    setRelicChoices(pickThreeRandomRelics([]));
+    const ghostChapter = Math.min(6, Math.max(1, ghost.waveCleared));
+    const ghostBaseBoss = CHAPTER_BOSSES[ghostChapter] || CHAPTER_BOSSES[1];
+    setBossIntro(
+      buildBossIntro({
+        chapter: ghostChapter,
+        hp: ghostHp,
+        shield: ghostShield,
+        attackPower: Math.round(ghostBaseBoss.attackPower * diffConfig.bossAtkMult),
+        gauntletWave: ghost.waveCleared,
+        ghostHandle: ghost.playerHandle,
+      })
+    );
+  };
+
+  // SACRED RELIC DRAFT HANDLERS
+  const handleSelectRelic = (relic: SacredRelic) => {
+    soundEngine.powerUp();
+    triggerHaptic(24);
+    setRelicChoices(null);
+
+    setState(prev => {
+      const omegaBlessingLvl = (prev.upgrades || {})['omega_blessing'] || 0;
+      const relicScale = 1 + omegaBlessingLvl * 0.15;
+      const nextRelics = Array.from(new Set([...(prev.activeRelics || []), relic.id]));
+      let heroShield = prev.heroShield || 0;
+      let maxEnergy = prev.maxEnergy;
+      let energy = prev.energy;
+
+      if (relic.id === 'aegis_antioch') {
+        heroShield += Math.round(350 * relicScale);
+      } else if (relic.id === 'thunder_conduit') {
+        maxEnergy += 1;
+        energy = Math.min(maxEnergy, energy + 2);
+      }
+
+      return {
+        ...prev,
+        activeRelics: nextRelics,
+        heroShield,
+        maxEnergy,
+        energy,
+        log: `${relic.icon} RELIC BLESSING ACTIVE: ${relic.name} (${relic.scripture}) — ${relic.shortTag}!`,
+      };
+    });
+
+    triggerHeroAnimation('crown', `${relic.icon} ${relic.shortTag}!`, 750);
+    showToast(`${relic.icon} ${relic.name}`, `${relic.scripture} · ${relic.shortTag}`);
+  };
+
+  const handleSkipRelic = () => {
+    soundEngine.click();
+    setRelicChoices(null);
+  };
+
+  // BIG BEASTIE TACTICAL RALLY SKILL (Boosted by sam1, rally_horn & Silver Trumpet relic!)
+  const handleBeastieRally = () => {
+    if (isAttackAnimating || isDodging || relicChoices || (state.rallyCooldown || 0) > 0) return;
+    soundEngine.powerUp();
+    triggerHaptic(22);
+
+    const activeUpgrades = state.upgrades || {};
+    const activeRelics = state.activeRelics || [];
+    const sam1Lvl = activeUpgrades['sam1'] || 0;
+    const rallyHornLvl = activeUpgrades['rally_horn'] || 0;
+    const omegaBlessingLvl = activeUpgrades['omega_blessing'] || 0;
+    const relicScale = 1 + omegaBlessingLvl * 0.15;
+    const hasSilverTrumpet = activeRelics.includes('silver_trumpet');
+
+    const aegisGain = 120 + sam1Lvl * 30 + rallyHornLvl * 60;
+    const odGain = 20 + rallyHornLvl * 8;
+    const shockwaveDmg =
+      rallyHornLvl * 70 + (hasSilverTrumpet ? Math.round(220 * relicScale) : 0);
+    const nextCooldown = hasSilverTrumpet ? 2 : 3;
+
+    triggerHeroAnimation('crown', `🦁 RALLY! +1⚡ · +${aegisGain}🛡️`, 720);
+    if (shockwaveDmg > 0) {
+      soundEngine.shatter();
+      triggerBossAnimation('damage', `🎺 -${shockwaveDmg} SHOCK!`, 650);
+    }
+    showToast(
+      hasSilverTrumpet ? '🎺 SILVER TRUMPET RALLY!' : '🦁 BIG BEASTIE RALLY!',
+      `+1⚡ · +${aegisGain} Aegis · +${odGain}% OD${shockwaveDmg > 0 ? ` · -${shockwaveDmg} DMG` : ''}`
+    );
+
+    appendReplayEvent({
+      turn: state.turn || 1,
+      kind: 'rally',
+      title: hasSilverTrumpet ? 'Silver Trumpet Rally' : 'Big Beastie Rally',
+      detail: `+1⚡, +${aegisGain} Aegis, +${odGain}% OD${shockwaveDmg > 0 ? `, -${shockwaveDmg} shockwave DMG` : ''}`,
+      damage: shockwaveDmg > 0 ? shockwaveDmg : undefined,
+    });
+
+    setState(prev => ({
+      ...prev,
+      energy: Math.min(prev.maxEnergy, prev.energy + 1),
+      heroShield: (prev.heroShield || 0) + aegisGain,
+      overdrive: Math.min(100, (prev.overdrive || 0) + odGain),
+      bossHp: shockwaveDmg > 0 ? Math.max(1, prev.bossHp - shockwaveDmg) : prev.bossHp,
+      rallyCooldown: nextCooldown,
+      log: `🦁 BIG BEASTIE RALLY (0⚡)! +1⚡, +${aegisGain} Aegis, +${odGain}% Overdrive${shockwaveDmg > 0 ? ` & -${shockwaveDmg} Shockwave DMG` : ''}!`,
+    }));
+  };
+
+  // Live Gemini Boss Banter on Phase 2 Enraged Awakening
+  const fetchPhase2BossTaunt = async (bossName: string, recentAction: string) => {
+    try {
+      const res = await fetch('/api/gemini/boss-banter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bossName,
+          bossHpPercent: 45,
+          shieldActive: true,
+          recentAction,
+          lang,
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.taunt) {
+        setBossTaunt(data.taunt);
+        if (narrateVerses && state.sound) {
+          window.setTimeout(() => {
+            voiceNarrator.speak(data.taunt, { persona: 'malice', cancelCurrent: false });
+          }, 950);
+        }
+      }
+    } catch {
+      // non-blocking
+    }
+  };
+
+  // Cycle Tactical Combat Stance (ASSAULT -> AEGIS -> OVERCLOCK, Free Action, Hotkey Q)
+  const handleCycleStance = () => {
+    if (isAttackAnimating || isDodging || relicChoices || bossIntro) return;
+    const order: TacticalStance[] = ['ASSAULT', 'AEGIS', 'OVERCLOCK'];
+    const current: TacticalStance = state.tacticalStance || 'ASSAULT';
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    soundEngine.stanceShift(next);
+    triggerHaptic(16);
+    const cfg = TACTICAL_STANCES[next];
+    triggerHeroAnimation('dodge', `⚔️ ${cfg.label} STANCE`, 620);
+    setState((prev) => ({
+      ...prev,
+      tacticalStance: next,
+      log: `⚔️ ${cfg.summary}`,
+    }));
+  };
+
+  // Toggle between Fair Inline Shield Parry and Turn-Based Auto-Guard
+  const handleToggleAutoGuard = () => {
+    soundEngine.click();
+    setState(prev => {
+      const next = !prev.autoGuard;
+      return {
+        ...prev,
+        autoGuard: next,
+        log: next
+          ? '🛡️ AUTO-GUARD ENABLED: Enemy strikes automatically blocked by 65% (pure turn-based mode).'
+          : '⚡ SHIELD PARRY ENABLED: Time the golden center zone for 0 DMG, +1⚡ & 120 Counter-Spark!',
+      };
+    });
+  };
+
+  // Award Fellowship XP and check Level Up
+  const computeXpAndLevel = (prevXp: number, prevLevel: number, gain: number) => {
+    let xp = prevXp + gain;
+    let level = prevLevel;
+    let bonusFragments = 0;
+    let leveledUp = false;
+    while (xp >= getXpNeededForLevel(level)) {
+      xp -= getXpNeededForLevel(level);
+      level += 1;
+      bonusFragments += 100;
+      leveledUp = true;
+    }
+    return { xp, level, bonusFragments, leveledUp };
+  };
+
+  // CARD SELECTION & LAUNCH WITH 1v1 FLIGHT -> COLLISION -> EXPLOSION VFX
   const handleSelectCard = (id: string) => {
-    if (battlePhaseRef.current !== 'ready') return;
+    if (isAttackAnimating || relicChoices || bossIntro) return;
     soundEngine.click();
     setSelectedCardId(id);
   };
 
-  const handlePlayCard = () => {
-    if (battlePhaseRef.current !== 'ready') return;
-    if (!selectedCardId) {
+  const handlePlayCard = (overrideCardId?: string) => {
+    if (isAttackAnimating || relicChoices || bossIntro) return;
+    const activeId = overrideCardId || selectedCardId;
+    if (!activeId) {
       soundEngine.hurt();
-      setState(prev => ({ ...prev, log: '⚠️ Tap a card from your hand first before playing!' }));
+      setState(prev => ({ ...prev, log: '⚠️ Tap a card from your hand first to aim and launch!' }));
       return;
     }
-    const card = getBattleHand(state.inventory || []).find(c => c.id === selectedCardId);
+    const card =
+      playableHand.find(c => c.id === activeId) ||
+      SACRED_WEAPON_CARDS.find(c => c.id === activeId) ||
+      (state.inventory && state.inventory.find(c => c.id === activeId)) ||
+      BATTLE_CARDS.find(c => c.id === activeId);
     if (!card) return;
 
     if (state.energy < card.cost) {
       soundEngine.hurt();
-      setState(prev => ({ ...prev, log: '⚡ Not enough Energy! Tap 🛡️ DEFEND (+2 ⚡) to restore energy.' }));
+      setState(prev => ({ ...prev, log: '⚡ Not enough Energy! Tap DEFEND (+2 ⚡) or RALLY (+1 ⚡) to restore energy.' }));
       return;
     }
 
@@ -811,9 +1658,12 @@ export default function App() {
       return;
     }
 
+    if (overrideCardId) {
+      setSelectedCardId(overrideCardId);
+    }
+
     // If Philippians 4:13, trigger QuickTimeVerse for 3.5x shield shatter critical reflex!
     if (card.id === 'phil' || card.name.includes('Philippians')) {
-      battlePhaseRef.current = 'qte';
       setShowQte(true);
       return;
     }
@@ -821,490 +1671,1426 @@ export default function App() {
     executeCardPlay(card, false);
   };
 
+  // Google Play Games on PC Hotkeys (1-6 synced active tab card, Tab cycle arsenal, Q Stance, F Focus, Space Launch, D Defend, R Rally, O Overdrive, H Cinema)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (state.screen !== 'battle' || Boolean(bossIntro) || isDodging || showQte || isAttackAnimating || Boolean(relicChoices)) return;
+      if (e.key.toLowerCase() === 'f' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+        e.preventDefault();
+        handleTacticalFocus();
+        return;
+      }
+      if (e.key.toLowerCase() === 'q' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+        e.preventDefault();
+        handleCycleStance();
+        return;
+      }
+      handlePlayGamesPcHotkey(e, {
+        onSelectSlot: (idx) => {
+          let activeDeck: Card[];
+          if (arsenalTab === 'weapons') {
+            activeDeck = SACRED_WEAPON_CARDS;
+          } else if (arsenalTab === 'tactical') {
+            const activeWp = state.bossWeakpoint || currentBossIntent.exposedWeakpoint || 'SHATTER';
+            const combined = [...SACRED_WEAPON_CARDS, ...playableHand];
+            const unique = combined.filter((c, i, arr) => arr.findIndex((x) => x.id === c.id) === i);
+            const ready = unique.filter((c) => {
+              if (c.id === 'crown' && state.crownUsed) return false;
+              return (
+                c.damageTag === activeWp ||
+                Boolean(evaluateScriptureSynergy(state.lastCardId || null, c)) ||
+                Boolean(evaluateElementalReaction(state.lastElementTag || null, c.damageTag))
+              );
+            });
+            activeDeck = ready.length > 0 ? ready.slice(0, 6) : SACRED_WEAPON_CARDS;
+          } else {
+            activeDeck = playableHand.slice(0, 6);
+          }
+          const card = activeDeck[idx];
+          if (!card) return;
+          if (selectedCardId === card.id) {
+            handlePlayCard(card.id);
+          } else {
+            handleSelectCard(card.id);
+          }
+        },
+        onLaunchSelected: () => {
+          if (selectedCardId) handlePlayCard();
+        },
+        onDefend: () => handleDefend(),
+        onRally: () => handleBeastieRally(),
+        onOverdrive: () => handleUnleashOverdrive(),
+        onToggleAutoGuard: () => handleToggleAutoGuard(),
+        onCycleArsenalTab: () => {
+          soundEngine.click();
+          const tabs: Array<'weapons' | 'scriptures' | 'tactical'> = ['weapons', 'scriptures', 'tactical'];
+          setArsenalTab((curr) => tabs[(tabs.indexOf(curr) + 1) % tabs.length]);
+        },
+        onToggleCinema: () => {
+          soundEngine.click();
+          setCinemaStage((v) => !v);
+        },
+      });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const buildNaturalVerseLine = (card: Card): string => {
+    if (card.id === 'phil' || card.name.includes('Philippians')) {
+      return 'Philippians 4:13. I can do all things through Christ who strengthens me!';
+    }
+    if (card.id === 'crown') {
+      return 'May Jesus Reign! Let the Crown of Light shatter every shadow!';
+    }
+    if (card.id === 'sam_asc' || card.name.includes('Samantha')) {
+      return 'Judges 5:21. March on, my soul, with might!';
+    }
+    if (card.id === 'john_asc' || card.name.includes('John')) {
+      return 'Mark 3:17. Sons of Thunder, bring light into the darkness!';
+    }
+    if (card.id === 'silas_asc' || card.name.includes('Silas')) {
+      return 'Acts 16:26. Suddenly the foundations shook, and every chain broke loose!';
+    }
+    if (card.id === 'overlord_asc' || card.name.includes('Overlord')) {
+      return 'Revelation 19:16. King of Kings and Lord of Lords!';
+    }
+    if (card.id === 'phantasm_asc' || card.name.includes('Phantasm')) {
+      return '1 John 4:4. Greater is He who is in you than he who is in the world!';
+    }
+    if (card.scripture && card.txt) {
+      return `${card.scripture}. ${card.txt}`;
+    }
+    return card.txt || card.name;
+  };
+
+  // Trigger Enemy Counter-Turn using the Telegraphed Boss Intent (Auto-Guard OR Fair Inline Shield Parry)
+  const triggerBossCounterTurn = (
+    intentDamage: number,
+    intentShieldRegen: number,
+    autoGuardEnabled: boolean,
+    damageMultiplier = 1.0
+  ) => {
+    const incoming = Math.max(25, Math.round(intentDamage * damageMultiplier));
+    const parryCounterLvl = (state.upgrades || {})['parry_counter'] || 0;
+    const autoGuardTakenRatio = Math.max(0.15, 0.35 - parryCounterLvl * 0.04);
+    setPendingShieldRegen(intentShieldRegen);
+    if (autoGuardEnabled) {
+      window.setTimeout(() => {
+        soundEngine.dodgeGood();
+        handleDodgeComplete('GOOD', Math.round(incoming * autoGuardTakenRatio), 0, intentShieldRegen);
+      }, 480);
+    } else {
+      window.setTimeout(() => {
+        setPendingEnemyDamage(incoming);
+        setIsDodging(true);
+      }, 540);
+    }
+  };
+
+  // FAITH OVERDRIVE ULTIMATE (0 Energy, 900 DMG + 200 HP Heal + Cleanse when Overdrive == 100%)
+  const handleUnleashOverdrive = () => {
+    if (isAttackAnimating || isDodging || relicChoices || (state.overdrive || 0) < 100) return;
+    const overdriveCard: Card = {
+      id: 'faith_overdrive',
+      name: 'Faith Overdrive Surge',
+      scripture: 'Isaiah 60:1',
+      txt: 'Arise, shine, for your light has come, and the glory of the Lord rises upon you!',
+      dmg: 900,
+      cost: 0,
+      sound: 'crown',
+      isLegendary: true,
+      heals: 200,
+      effectDesc: '0 Energy Ultimate: 900 Holy DMG, Shatters Shield, +200 HP!',
+    };
+    setState(prev => ({ ...prev, overdrive: 0 }));
+    showToast('⚡ FAITH OVERDRIVE!', 'Isaiah 60:1 — 900 Holy DMG + 200 HP!');
+    executeCardPlay(overdriveCard, true);
+  };
+
   const executeCardPlay = (card: Card, isQteCritical: boolean) => {
-    if (isQteCritical && battlePhaseRef.current !== 'qte') return;
-    if (!isQteCritical && battlePhaseRef.current !== 'ready') return;
-    battlePhaseRef.current = 'resolution';
     setShowQte(false);
-    triggerScreenShake();
+    setIsAttackAnimating(true);
+    setSelectedCardId(null);
 
-    setState(prev => {
-      let energy = prev.energy - card.cost;
-      let verses = prev.verses + 1;
-      let combo = prev.combo + 1;
-      let comboMultiplier = 1.0 + Math.min(2.0, (combo - 1) * 0.25);
-      let bossHp = prev.bossHp;
-      let bossShield = prev.bossShield;
-      let partyHp = prev.hp;
-      let crownUsed = prev.crownUsed;
-      let log = '';
-      let shieldsShattered = prev.shieldsShatteredCount;
-      let crownsCount = prev.crownsUsedCount;
-      let teamShield = prev.teamShield || 0;
-      let armorTurns = prev.armorTurns || 0;
-      let radiantTurns = prev.radiantTurns || 0;
+    const vfxTheme = getCardVfxTheme(card);
+    const activeRelicsPreview = state.activeRelics || [];
+    const synergyPreview = card.id !== 'faith_overdrive'
+      ? evaluateScriptureSynergy(state.lastCardId || null, card)
+      : null;
+    const comboStepPreview = activeRelicsPreview.includes('covenant_multiplier') ? 0.38 : 0.25;
+    const nextComboPreview = state.combo + 1;
+    const previewMult = 1.0 + Math.min(2.4, (nextComboPreview - 1) * comboStepPreview);
+    const relicDmgMultPreview = activeRelicsPreview.includes('flaming_sword') ? 1.25 : 1.0;
+    const projectedDmg = Math.round(
+      card.dmg *
+      (card.mult || 1.0) *
+      previewMult *
+      relicDmgMultPreview *
+      (synergyPreview ? synergyPreview.damageMultiplier : 1.0) *
+      (isQteCritical && card.id !== 'faith_overdrive' ? 2.5 : 1)
+    );
+    const attackFxId = Date.now();
 
-      const activeUpgrades = prev.upgrades || {};
-      const beastie1Bonus = (activeUpgrades['beastie1'] || 0) * 50;
-      const beastie2Bonus = (activeUpgrades['beastie2'] || 0) * 25;
-      const sam2Bonus = (activeUpgrades['sam2'] || 0) > 0 ? 1.5 : 1.0;
-      const verse1Heal = (activeUpgrades['verse1'] || 0) * 50;
+    // PHASE 1 (t = 0ms): Signature weapon & ability audio + fluent scripture narration!
+    if (card.id === 'weapon_spirit_blade') {
+      soundEngine.swordSlash();
+    } else if (card.id === 'weapon_jericho_horn') {
+      soundEngine.jerichoHorn();
+    } else if (card.id === 'weapon_david_sling') {
+      soundEngine.slingShot();
+    } else if (card.id === 'weapon_moses_staff') {
+      soundEngine.tidalSurge();
+    } else if (card.id === 'weapon_chariot_fire') {
+      soundEngine.chariotInferno();
+    } else if (card.id === 'weapon_zion_aegis') {
+      soundEngine.thornBastion();
+    } else {
+      soundEngine.cardLaunch();
+    }
+    triggerHaptic(18);
+    if (narrateVerses && !(isQteCritical && (card.id === 'phil' || card.name.includes('Philippians')))) {
+      voiceNarrator.speak(buildNaturalVerseLine(card));
+    }
+    triggerHeroAnimation(
+      card.id === 'crown' || card.id === 'sam_asc' || card.id === 'faith_overdrive' ? 'crown' : 'attack',
+      synergyPreview ? `🔗 ${synergyPreview.name}!` : `⚡ ${card.scripture || card.name.slice(0, 16)}!`,
+      750
+    );
+    setFlyingCardFx({
+      id: attackFxId,
+      card,
+      theme: vfxTheme,
+      projectedDamage: projectedDmg,
+      isCritical: isQteCritical || Boolean(card.isLegendary) || Boolean(card.isAscension) || Boolean(synergyPreview),
+      synergyName: synergyPreview?.name,
+    });
 
-      let cardDamage = card.dmg;
-      if (card.id === 'phil' || card.name.includes('Philippians')) cardDamage += beastie1Bonus;
-      if (card.id === 'burn' || card.name.includes('Aura')) cardDamage += beastie2Bonus;
-      if (card.id === 'crown') cardDamage = Math.round((cardDamage + 600) * sam2Bonus);
-      if (radiantTurns > 0 && card.id !== 'sam_rally') cardDamage = Math.round(cardDamage * 1.25);
+    setTimeout(() => {
+      setFlyingCardFx((curr) => (curr?.id === attackFxId ? null : curr));
+    }, 640);
 
-      let baseDmg = Math.round(cardDamage * (card.mult || 1.0) * comboMultiplier);
-      let isStunnedByThunder = false;
-      let revealsPhantasm = false;
-      let cleansesCc = false;
-      let paralyzeTurns = prev.paralyzed || 0;
-      let tankTurns = prev.tankTurns || 0;
-      let stealthTurns = prev.stealthTurns || 0;
+    // PHASE 2 (t = 480ms): Impact collision explosion on Boss Card!
+    setTimeout(() => {
+      triggerScreenShake();
+      triggerScreenFlash();
+      triggerHaptic(45);
 
-      if (card.name.includes('Phantasm') || card.id === 'phantasm_asc') {
-        stealthTurns = 1;
-        const hasJohnEquipped = prev.inventory.some(c => (c.name.includes('John') || c.id === 'john_asc') && c.equipped);
-        const isRevealed = prev.phantasmRevealed || hasJohnEquipped;
-        const comboMult = isRevealed ? 1.6 : 1.0; // SHADOW + THUNDER combo: +60% DMG
-        const actualDmg = Math.round(baseDmg * comboMult);
-        // Ignores 100% boss shield: deals pure TRUE damage straight to boss HP!
-        bossHp = Math.max(0, bossHp - actualDmg);
-        soundEngine.shield();
-        soundEngine.thunder();
-        log = isRevealed
-          ? `👻⚡ SHADOW + THUNDER COMBO! John reveals, Phantasm glides! +60% DMG! -${actualDmg} TRUE DMG (ignores 100% shield)! Whole team gains STEALTH for 1 turn! 1 John 4:4!`
-          : `👻 PHANTASM GLIDE! -${actualDmg} TRUE DMG directly to boss HP (ignores 100% shield)! Whole team gains STEALTH for 1 turn! 1 John 4:4!`;
-        triggerHeroAnimation('attack', isRevealed ? '👻⚡ SHADOW + THUNDER!' : '👻 PHANTASM GLIDE!', 900);
-        triggerBossAnimation('damage', `👻 -${actualDmg} TRUE HP!`, 850);
-        triggerScreenFlash();
-        if (narrateVerses) {
-          voiceNarrator.speak("1 John 4:4! Greater is He who is in you than he who is in the world! Phantasm Glide!");
+      let bossDefeatedThisStrike = false;
+      let phase2TriggeredBossName: string | null = null;
+
+      setState(prev => {
+        const activeUpgrades = prev.upgrades || {};
+        const activeRelics = prev.activeRelics || [];
+        const leadHero: HeroLeadId = prev.activeHeroId || 'samantha';
+        const omegaBlessingLvl = activeUpgrades['omega_blessing'] || 0;
+        const synergyMasteryLvl = activeUpgrades['synergy_mastery'] || 0;
+        const omegaPowerLvl = activeUpgrades['omega_power'] || 0;
+        const relicScale = 1 + omegaBlessingLvl * 0.15;
+
+        const beastie1Lvl = activeUpgrades['beastie1'] || 0;
+        const beastie2Lvl = activeUpgrades['beastie2'] || 0;
+        const sam1Lvl = activeUpgrades['sam1'] || 0;
+        const sam2Lvl = activeUpgrades['sam2'] || 0;
+        const john1Lvl = activeUpgrades['john1'] || 0;
+        const silas1Lvl = activeUpgrades['silas1'] || 0;
+        const verse1Lvl = activeUpgrades['verse1'] || 0;
+        const verse2Lvl = activeUpgrades['verse2'] || 0;
+        const arsenalTemperLvl = activeUpgrades['arsenal_temper'] || 0;
+        const weakpointLensLvl = activeUpgrades['weakpoint_lens'] || 0;
+        const thornBastionLvl = activeUpgrades['thorn_bastion'] || 0;
+        const sonicResonanceLvl = activeUpgrades['sonic_resonance'] || 0;
+        const stanceMasteryLvl = activeUpgrades['stance_mastery'] || 0;
+        const elementalCatalystLvl = activeUpgrades['elemental_catalyst'] || 0;
+
+        // Track Scripture Card Mastery XP (+1 use per cast; every 5 uses = +1 Rank up to M5 = +30% DMG)
+        const prevCardUses = (prev.cardMastery || {})[card.id] || 0;
+        const nextCardUses = card.id === 'faith_overdrive' ? prevCardUses : prevCardUses + 1;
+        const prevMasteryRank = getCardMasteryRank(prevCardUses);
+        const nextMasteryRank = getCardMasteryRank(nextCardUses);
+        const updatedCardMastery =
+          card.id === 'faith_overdrive'
+            ? (prev.cardMastery || {})
+            : { ...(prev.cardMastery || {}), [card.id]: nextCardUses };
+        if (nextMasteryRank > prevMasteryRank) {
+          showToast(
+            `⭐ SCRIPTURE MASTERY M${nextMasteryRank}!`,
+            `${card.scripture || card.name} now deals +${nextMasteryRank * 6}% permanent DMG!`
+          );
         }
-      } else if (card.name.includes('Overlord') || card.id === 'overlord_asc') {
-        tankTurns = 2;
-        let actualDmg = Math.round(baseDmg * 1.4); // BOSS + ROCK combo: +40% all DMG
-        // Ignores 50% shield (pierces directly to boss HP)
-        if (bossShield > 0) {
-          const shieldTarget = Math.round(actualDmg * 0.5);
-          const shieldAbsorbed = Math.min(bossShield, shieldTarget);
-          bossShield = Math.max(0, bossShield - shieldAbsorbed);
-          const directHpDmg = actualDmg - shieldAbsorbed;
-          bossHp = Math.max(0, bossHp - directHpDmg);
-          log = `👹 OVERLORD CRUSH (BOSS + ROCK)! ${actualDmg} DMG! Ignored 50% shield (-${shieldAbsorbed} shield, -${directHpDmg} HP)! Tank 50% active for 2 turns! Revelation 19:16!`;
-        } else {
+
+        // Evaluate Scripture Synergy Chain & Dual-Element Resonance Reaction
+        const synergy = card.id !== 'faith_overdrive'
+          ? evaluateScriptureSynergy(prev.lastCardId || null, card)
+          : null;
+        const elementalReaction = card.id !== 'faith_overdrive'
+          ? evaluateElementalReaction(prev.lastElementTag || null, card.damageTag)
+          : null;
+        const activeStance: TacticalStance = prev.tacticalStance || 'ASSAULT';
+        const stanceConfig = TACTICAL_STANCES[activeStance];
+        const effectiveStanceDmgMult =
+          activeStance === 'ASSAULT' ? stanceConfig.dmgMult + stanceMasteryLvl * 0.06 : stanceConfig.dmgMult;
+        const effectiveStanceAegisMult =
+          activeStance === 'AEGIS' ? stanceConfig.aegisMult + stanceMasteryLvl * 0.06 : stanceConfig.aegisMult;
+        const effectiveStanceOdMult =
+          activeStance === 'OVERCLOCK' ? stanceConfig.overdriveMult + stanceMasteryLvl * 0.06 : stanceConfig.overdriveMult;
+        const effectiveStancePoiseMult =
+          activeStance === 'OVERCLOCK' ? stanceConfig.poiseMult + stanceMasteryLvl * 0.06 : stanceConfig.poiseMult;
+        const inExecutionWindow = isBossInExecutionRange(
+          prev.bossHp,
+          prev.bossMax,
+          Boolean(prev.bossStaggered)
+        );
+        const nextSynergiesTriggered = (prev.synergiesTriggeredCount || 0) + (synergy ? 1 : 0);
+
+        let energy = Math.max(0, prev.energy - card.cost);
+        let verses = prev.verses + 1;
+        let combo = prev.combo + 1;
+        let highestCombo = Math.max(prev.highestCombo || 0, combo);
+
+        // Weekly Gauntlet Season Modifier + Sanctuary Field Resonance (Biome Bonus)
+        const weeklySeason = prev.gauntletActive ? getCurrentWeeklySeason() : null;
+        const fieldResonance = getArenaFieldResonance(
+          prev.chapter,
+          Boolean(prev.gauntletActive),
+          prev.gauntletWave || 1,
+          (prev.bossPhase || 1) === 2
+        );
+
+        // Overdrive Charge (Overdrive Beacon relic + verse2 + John + Chariot of Fire + synergy + reaction + Stance + Field Resonance)
+        const baseOdGain = activeRelics.includes('overdrive_beacon')
+          ? Math.round(50 * relicScale)
+          : 25;
+        const verse2OdBonus = verse2Lvl * 10;
+        const johnOdBonus = leadHero === 'john' ? 10 : 0;
+        const weaponOdBonus = card.overdriveGain || 0;
+        const rawOdGain =
+          baseOdGain +
+          verse2OdBonus +
+          johnOdBonus +
+          weaponOdBonus +
+          (synergy?.bonusOverdrive || 0) +
+          (elementalReaction ? (elementalReaction.bonusOverdrive || 0) + elementalCatalystLvl * 5 : 0);
+        const scaledOdGain = Math.round(
+          rawOdGain *
+            (weeklySeason ? weeklySeason.overdriveChargeMult : 1.0) *
+            fieldResonance.overdriveMult *
+            effectiveStanceOdMult
+        );
+        let overdrive = card.id === 'faith_overdrive'
+          ? 0
+          : Math.min(100, (prev.overdrive || 0) + scaledOdGain);
+
+        // Combo Multiplier (Covenant Multiplier relic scales 50% faster)
+        const comboStep = activeRelics.includes('covenant_multiplier') ? 0.38 * relicScale : 0.25;
+        const comboMultiplier = 1.0 + Math.min(2.6, (combo - 1) * comboStep);
+
+        let bossHp = prev.bossHp;
+        let bossShield = prev.bossShield;
+        const hadShieldBefore = prev.bossShield > 0;
+        let partyHp = prev.hp;
+        let heroShield = prev.heroShield || 0;
+        let bossBurnTurns = prev.bossBurnTurns || 0;
+        let bossPhase = prev.bossPhase || 1;
+        let bossStaggered = Boolean(prev.bossStaggered);
+        let thornReflectTurns = prev.thornReflectTurns || 0;
+        let crownUsed = prev.crownUsed;
+        let log = '';
+        let shieldsShattered = prev.shieldsShatteredCount;
+        let crownsCount = prev.crownsUsedCount;
+
+        // Live Boss Weakpoint Evaluation
+        const activeWeakpoint = prev.bossWeakpoint || currentBossIntent.exposedWeakpoint;
+        const isWeakpointHit = Boolean(card.damageTag && card.damageTag === activeWeakpoint);
+        if (isWeakpointHit) {
+          soundEngine.weakpointBreak();
+          setBattleWeakpointHits((c) => c + 1);
+        }
+        let nextBossWeakpoint = isWeakpointHit
+          ? getNextBossWeakpoint(activeWeakpoint, combo + (prev.turn || 1))
+          : activeWeakpoint;
+        if (card.cleanseAndShiftWeakpoint) {
+          nextBossWeakpoint = card.cleanseAndShiftWeakpoint;
+        }
+
+        // Living Water Relic heals per card launched
+        if (activeRelics.includes('living_water')) {
+          partyHp = Math.min(prev.maxHp, partyHp + Math.round(75 * relicScale));
+        }
+
+        // Card Armor Boost & sam1 + thorn_bastion Upgrades + Tactical Stance Aegis mult -> Hero Aegis Shield
+        const isShieldCard =
+          Boolean(card.armorBoost) ||
+          card.id === 'psalm' ||
+          card.id === 'eph' ||
+          card.id === 'c3' ||
+          card.id === 'weapon_zion_aegis';
+        const samShieldMult =
+          (leadHero === 'samantha' ? 1.2 : 1.0) *
+          (weeklySeason ? weeklySeason.aegisBonusMult : 1.0) *
+          effectiveStanceAegisMult;
+        const zionThornAegis = card.id === 'weapon_zion_aegis' ? thornBastionLvl * 60 : 0;
+        if (card.armorBoost) {
+          heroShield += Math.round((card.armorBoost + sam1Lvl * 60 + zionThornAegis) * samShieldMult);
+        } else if (isShieldCard && sam1Lvl > 0) {
+          heroShield += Math.round(sam1Lvl * 60 * samShieldMult);
+        }
+
+        // Bastion of Zion activates Radiant Thorn Reflect
+        if (card.thornReflectTurns) {
+          thornReflectTurns = Math.max(thornReflectTurns, card.thornReflectTurns);
+        }
+
+        // Trumpet of Jericho & Elemental Reaction instant Boss Shield strip
+        const totalShieldStrip = (card.shieldStrip || 0) + (elementalReaction?.bonusShieldStrip || 0);
+        if (totalShieldStrip > 0 && bossShield > 0) {
+          bossShield = Math.max(0, bossShield - totalShieldStrip);
+          if (bossShield === 0 && hadShieldBefore) shieldsShattered++;
+        }
+
+        // Elemental Reaction secondary perks
+        if (elementalReaction) {
+          if (elementalReaction.bonusEnergy) energy = Math.min(prev.maxEnergy, energy + elementalReaction.bonusEnergy);
+          if (elementalReaction.applyBurnTurns) bossBurnTurns = Math.max(bossBurnTurns, elementalReaction.applyBurnTurns);
+        }
+
+        // Synergy secondary perks + Covenant Chain Mastery Aegis
+        if (synergy) {
+          if (synergy.bonusAegis) heroShield += Math.round(synergy.bonusAegis * effectiveStanceAegisMult);
+          if (synergyMasteryLvl > 0) heroShield += synergyMasteryLvl * 30;
+          if (synergy.bonusEnergy) energy = Math.min(prev.maxEnergy, energy + synergy.bonusEnergy);
+          if (synergy.bonusHeal) partyHp = Math.min(prev.maxHp, partyHp + synergy.bonusHeal);
+          if (synergy.applyBurnTurns) bossBurnTurns = Math.max(bossBurnTurns, synergy.applyBurnTurns);
+          if (synergy.applyStagger) bossStaggered = true;
+        }
+
+        // Compute card base damage + all 18 Fellowship Forge Upgrades + Relics + Mastery + Lead Hero + Weekly Season
+        let cardDamage = card.dmg;
+        if (card.id === 'phil' || card.name.includes('Philippians')) cardDamage += beastie1Lvl * 50;
+        if (card.id === 'burn' || card.name.includes('Aura')) cardDamage += beastie2Lvl * 25;
+        if (card.id === 'mark' || card.id === 'john_asc') cardDamage += john1Lvl * 60;
+        if (card.id === 'silas' || card.id === 'silas_asc') cardDamage += silas1Lvl * 60;
+
+        // Chariot of Fire: ignites 3T Holy Fire Burn & scales +12% DMG per Combo stack
+        const chariotComboMult = card.id === 'weapon_chariot_fire' ? 1 + Math.min(0.84, combo * 0.12) : 1.0;
+        if (card.id === 'weapon_chariot_fire') {
+          bossBurnTurns = Math.max(bossBurnTurns, 3);
+        }
+
+        // Sword of the Spirit: +45% bonus damage while Boss holds an active Shield
+        const spiritBladeShieldMult =
+          card.id === 'weapon_spirit_blade' && hadShieldBefore ? 1.45 : 1.0;
+
+        // Holy Fire Burn from beastie2 upgrade OR Pillar of Fire Mantle relic
+        if ((beastie2Lvl > 0 || activeRelics.includes('pillar_of_fire')) && cardDamage > 0 && card.id !== 'faith_overdrive') {
+          bossBurnTurns = Math.max(bossBurnTurns, 2);
+        }
+
+        // Sam2 bonus (+20%/lvl vs bosses, +50% on Crown)
+        const bossVsMult = 1 + sam2Lvl * 0.2;
+        if (card.id === 'crown') {
+          cardDamage = Math.round((cardDamage + 600) * (sam2Lvl > 0 ? 1.5 : 1.0));
+        }
+
+        // Sacred Arsenal Tempering upgrade (+12% DMG & +10% Crit on all 6 Sacred Weapons)
+        const isSacredWeapon = card.weaponType === 'weapon';
+        const arsenalTemperMult = isSacredWeapon ? 1 + arsenalTemperLvl * 0.12 : 1.0;
+
+        // Weakpoint Exploit Multiplier (1.40× base + 0.15× per Prophetic Weakpoint Lens level)
+        const weakpointMult = isWeakpointHit ? 1.4 + weakpointLensLvl * 0.15 : 1.0;
+
+        // Tactical Focus Empowered (+30% DMG on next strike)
+        const focusMult = prev.focusEmpowered ? 1.3 : 1.0;
+
+        // Flaming Sword relic (+25% scaled by omega_blessing)
+        const flamingSwordMult = activeRelics.includes('flaming_sword')
+          ? 1 + 0.25 * relicScale
+          : 1.0;
+
+        // Sling of David guaranteed 1.65x Precision Crit on Heavy/Cataclysm Intent OR Weakpoint Hit!
+        const isHeavyIntent =
+          currentBossIntent.type === 'HEAVY_SLAM' || currentBossIntent.type === 'CATACLYSM_CHARGE';
+        const isDavidSniperCrit = Boolean(card.critBonusOnHeavy && (isHeavyIntent || isWeakpointHit));
+
+        // Momentum Fever Critical Hit System (Combo >= 3 ignites Fever crit; Arsenal Tempering boosts weapon crit!)
+        const feverCritChance =
+          (combo >= 5 ? 0.35 : combo >= 3 ? 0.18 : 0.06) +
+          (isSacredWeapon ? arsenalTemperLvl * 0.1 : 0);
+        const isFeverCrit =
+          !isQteCritical && !isDavidSniperCrit && cardDamage > 0 && Math.random() < Math.min(0.85, feverCritChance);
+        const isAnyCrit = isQteCritical || isDavidSniperCrit || isFeverCrit;
+
+        // Sling of David refunds +1⚡ Energy on Crit!
+        if (card.id === 'weapon_david_sling' && isAnyCrit) {
+          energy = Math.min(prev.maxEnergy, energy + 1);
+        }
+
+        const critDmgMult = isDavidSniperCrit ? 1.65 : isFeverCrit ? 1.35 : 1.0;
+
+        // Synergy & Crit multiplier (boosted by verse2, synergy_mastery, Lion of Judah & Weekly Season)
+        const isChainOrCrit = Boolean(synergy) || isAnyCrit || isWeakpointHit;
+        const verse2CritBoost = isChainOrCrit ? 1 + verse2Lvl * 0.15 : 1.0;
+        const lionCritBoost = isChainOrCrit && activeRelics.includes('lion_of_judah') ? 1 + 0.3 * relicScale : 1.0;
+        const seasonSynergyMult = synergy && weeklySeason ? weeklySeason.synergyDmgMult : 1.0;
+        const seasonThunderMult =
+          weeklySeason && (card.id === 'mark' || card.id === 'john_asc' || card.damageTag === 'THUNDER')
+            ? weeklySeason.thunderDmgMult
+            : 1.0;
+        const synergyMult = synergy ? synergy.damageMultiplier * (1 + synergyMasteryLvl * 0.15) * seasonSynergyMult : 1.0;
+        const omegaPowerMult = 1 + omegaPowerLvl * 0.08;
+        const masteryMult = 1 + nextMasteryRank * 0.06;
+
+        // Active Lead Hero combat damage bonus
+        let heroLeadDmgMult = 1.0;
+        if (leadHero === 'samantha' && (card.id === 'judges' || card.id === 'sam_asc' || isShieldCard)) {
+          heroLeadDmgMult = 1.2;
+        } else if (leadHero === 'peter' && (card.id === 'phil' || card.name.includes('Philippians') || card.damageTag === 'SHATTER')) {
+          heroLeadDmgMult = 1.25;
+        } else if (leadHero === 'john' && (card.id === 'mark' || card.id === 'john_asc' || card.damageTag === 'THUNDER' || Boolean(synergy))) {
+          heroLeadDmgMult = 1.2;
+        } else if (leadHero === 'silas' && (isChainOrCrit || card.damageTag === 'SONIC')) {
+          heroLeadDmgMult = 1.15;
+        }
+
+        const verse1Heal = verse1Lvl * 50;
+        const staggerVulnMult = prev.bossStaggered ? 1.45 : 1.0;
+        const activeAdaptedResist = prev.bossAdaptedResistance || currentBossIntent.adaptedResistance || null;
+        const adaptedResistMult =
+          activeAdaptedResist && card.damageTag === activeAdaptedResist && !isWeakpointHit ? 0.7 : 1.0;
+        const fieldWpCritMult = (isWeakpointHit || isAnyCrit) ? fieldResonance.weakpointCritMult : 1.0;
+
+        if (combo === 3) {
+          soundEngine.feverSurge();
+          showToast('🔥 CHRISTFIRE FEVER!', '3× Combo! +18% Critical Strike chance ignited!');
+        } else if (combo === 5) {
+          soundEngine.feverSurge();
+          showToast('⚡ RADIANT FEVER!', '5× Combo! +35% Critical Strike chance unleashed!');
+        }
+
+        const baseDmg = Math.round(
+          cardDamage *
+          (card.mult || 1.0) *
+          comboMultiplier *
+          effectiveStanceDmgMult *
+          (elementalReaction ? elementalReaction.damageMultiplier + elementalCatalystLvl * 0.12 : 1.0) *
+          (inExecutionWindow ? 1.45 : 1.0) *
+          bossVsMult *
+          arsenalTemperMult *
+          weakpointMult *
+          fieldWpCritMult *
+          adaptedResistMult *
+          focusMult *
+          chariotComboMult *
+          spiritBladeShieldMult *
+          flamingSwordMult *
+          synergyMult *
+          seasonThunderMult *
+          verse2CritBoost *
+          lionCritBoost *
+          omegaPowerMult *
+          masteryMult *
+          heroLeadDmgMult *
+          critDmgMult *
+          staggerVulnMult
+        );
+
+        let displayedDamage = baseDmg;
+        let impactSubtitle = inExecutionWindow
+          ? '💀 OMEGA EXECUTION +45%!'
+          : elementalReaction
+          ? `⚡ ${elementalReaction.name}!`
+          : isWeakpointHit
+          ? `🎯 WEAKPOINT ×${weakpointMult.toFixed(2)}!`
+          : isDavidSniperCrit
+          ? '🎯 ANOINTED SNIPER CRIT! +1⚡'
+          : synergy
+          ? `🔗 ${synergy.name}`
+          : prev.bossStaggered
+          ? 'STAGGER VULNERABLE 1.45×!'
+          : isFeverCrit
+          ? '⚡ CRITICAL STRIKE 1.35×!'
+          : (card.scripture || 'DIRECT HIT');
+        let isStunnedByThunder = Boolean(synergy?.applyStun);
+        let revealsPhantasm = false;
+        let cleansesCc = Boolean(card.cleanseAndShiftWeakpoint);
+        let paralyzeTurns = prev.paralyzed || 0;
+        let tankTurns = prev.tankTurns || 0;
+        let stealthTurns = prev.stealthTurns || 0;
+
+        // John1 upgrade: Mark 3:17 chance to stun
+        if (card.id === 'mark' && john1Lvl > 0 && Math.random() < Math.min(0.95, 0.35 * john1Lvl)) {
+          isStunnedByThunder = true;
+        }
+        // Silas1 upgrade: Acts 16:26 applies Boss Stagger (-30% ATK), Lv3 Paralyzes 1T
+        if ((card.id === 'silas' || card.id === 'silas_asc') && silas1Lvl > 0) {
+          bossStaggered = true;
+          if (silas1Lvl >= 3) {
+            paralyzeTurns = Math.max(paralyzeTurns, 1);
+          }
+        }
+
+        if (card.id === 'faith_overdrive') {
+          bossShield = 0;
+          if (hadShieldBefore) shieldsShattered++;
+          partyHp = Math.min(prev.maxHp, partyHp + 200 + verse1Heal);
+          displayedDamage = baseDmg;
+          impactSubtitle = 'FAITH OVERDRIVE!';
+          bossHp = Math.max(0, bossHp - baseDmg);
+          soundEngine.crown();
+          log = `⚡ FAITH OVERDRIVE (Isaiah 60:1)! -${baseDmg} DMG, Shield Shattered & +${200 + verse1Heal} HP restored!`;
+        } else if (card.name.includes('Phantasm') || card.id === 'phantasm_asc') {
+          stealthTurns = 1;
+          const hasJohnEquipped = prev.inventory.some(c => (c.name.includes('John') || c.id === 'john_asc') && c.equipped);
+          const isRevealed = prev.phantasmRevealed || hasJohnEquipped;
+          const actualDmg = Math.round(baseDmg * (isRevealed ? 1.6 : 1.0));
+          displayedDamage = actualDmg;
+          impactSubtitle = synergy ? `🔗 ${synergy.name}` : (isRevealed ? 'SHADOW + THUNDER!' : 'TRUE DAMAGE!');
           bossHp = Math.max(0, bossHp - actualDmg);
-          log = `👹 OVERLORD CRUSH (BOSS + ROCK)! -${actualDmg} PIERCING DAMAGE! Tank 50% active for 2 turns! Revelation 19:16!`;
-        }
-        soundEngine.strike();
-        soundEngine.thunder();
-        triggerHeroAnimation('attack', '👹 OVERLORD CRUSH!', 900);
-        triggerBossAnimation('damage', `💥 -${actualDmg} CRUSH!`, 850);
-        triggerScreenFlash();
-        triggerScreenShake();
-        if (narrateVerses) {
-          voiceNarrator.speak("Revelation 19:16! KING OF KINGS AND LORD OF LORDS! Overlord Crush!");
-        }
-      } else if (card.name.includes('Silas') || card.id === 'silas_asc') {
-        cleansesCc = true;
-        paralyzeTurns = 2;
-        const hasJohnEquipped = prev.inventory.some(c => (c.name.includes('John') || c.id === 'john_asc') && c.equipped);
-        let actualDmg = Math.round(baseDmg);
-        if (hasJohnEquipped) {
+          soundEngine.shield();
+          soundEngine.thunder();
+          log = `👻 PHANTASM GLIDE (1 John 4:4)! -${actualDmg} TRUE DMG bypassing shield! Team gains STEALTH!`;
+        } else if (card.name.includes('Overlord') || card.id === 'overlord_asc') {
+          tankTurns = 2;
+          const actualDmg = Math.round(baseDmg * 1.4);
+          displayedDamage = actualDmg;
+          impactSubtitle = synergy ? `🔗 ${synergy.name}` : 'OVERLORD CRUSH!';
+          if (bossShield > 0) {
+            const shieldTarget = Math.round(actualDmg * 0.5);
+            const shieldAbsorbed = Math.min(bossShield, shieldTarget);
+            bossShield = Math.max(0, bossShield - shieldAbsorbed);
+            const directHpDmg = actualDmg - shieldAbsorbed;
+            bossHp = Math.max(0, bossHp - directHpDmg);
+          } else {
+            bossHp = Math.max(0, bossHp - actualDmg);
+          }
+          soundEngine.strike();
+          soundEngine.thunder();
+          log = `👹 OVERLORD CRUSH (Rev 19:16)! -${actualDmg} Piercing DMG & Tank 50% active 2 turns!`;
+        } else if (card.name.includes('Silas') || card.id === 'silas_asc') {
+          cleansesCc = true;
+          paralyzeTurns = Math.max(paralyzeTurns, 2);
+          const hasJohnEquipped = prev.inventory.some(c => (c.name.includes('John') || c.id === 'john_asc') && c.equipped);
+          let actualDmg = Math.round(baseDmg);
+          if (hasJohnEquipped) {
+            isStunnedByThunder = true;
+            revealsPhantasm = true;
+            actualDmg = Math.round(actualDmg * 1.5);
+            impactSubtitle = 'CHAIN + THUNDER!';
+            soundEngine.shatter();
+            soundEngine.thunder();
+          } else {
+            impactSubtitle = synergy ? `🔗 ${synergy.name}` : 'PARALYZED 2T!';
+            soundEngine.shatter();
+          }
+          displayedDamage = actualDmg;
+          bossHp = Math.max(0, bossHp - actualDmg);
+          log = `⛓️ CHAIN BREAKER (Acts 16:26)! -${actualDmg} DMG & Boss Paralyzed 2 turns!`;
+        } else if (card.name.includes('John') || card.id === 'john_asc') {
           isStunnedByThunder = true;
           revealsPhantasm = true;
-          actualDmg = Math.round(actualDmg * 1.5);
-          bossHp = Math.max(0, bossHp - actualDmg);
-          soundEngine.shatter();
-          soundEngine.thunder();
-          log = `⛓️⚡ CHAIN + THUNDER COMBO! CC Cleanse + Phantasm Reveal + 2-Turn Paralyze + Stun! -${actualDmg} DMG! Acts 16:26 & Mark 3:17!`;
-          triggerHeroAnimation('attack', '⛓️⚡ CHAIN + THUNDER!', 900);
-          triggerBossAnimation('damage', `⛓️⚡ -${actualDmg} DMG!`, 800);
-        } else {
-          bossHp = Math.max(0, bossHp - actualDmg);
-          soundEngine.shatter();
-          log = `⛓️ CHAIN BREAKER! All CC cleansed! Shadow Paralyzed for 2 turns! -${actualDmg} DMG! Acts 16:26!`;
-          triggerHeroAnimation('attack', '⛓️ CHAIN BREAKER!', 850);
-          triggerBossAnimation('damage', `⛓️ -${actualDmg} PARALYZED!`, 750);
-        }
-        triggerScreenFlash();
-        triggerScreenShake();
-        if (narrateVerses) {
-          voiceNarrator.speak("Acts 16:26! Suddenly there was a violent earthquake, and every chain broke loose! Silas Unchained!");
-        }
-      } else if (card.name.includes('John') || card.id === 'john_asc') {
-        isStunnedByThunder = true;
-        revealsPhantasm = true;
-        const hasSamanthaEquipped = prev.inventory.some(c => (c.name.includes('Samantha') || c.id === 'sam_asc') && c.equipped);
-        if (hasSamanthaEquipped) {
-          partyHp = Math.min(prev.maxHp, partyHp + 500);
-        }
-        // Phantasm illuminated -> +50% DMG
-        const phantasmBonus = 1.5;
-        const actualDmg = Math.round(baseDmg * phantasmBonus);
-        bossHp = Math.max(0, bossHp - actualDmg);
-        soundEngine.thunder();
-        log = hasSamanthaEquipped
-          ? `⚡ THUNDER + WARDEN! Shield +500, Stun all 1 turn, Phantasm Revealed! -${actualDmg} DMG! Mark 3:17!`
-          : `⚡ THUNDER REVEAL! Phantasm revealed (+50% DMG)! Stun all 1 turn! -${actualDmg} DMG! Mark 3:17!`;
-        triggerHeroAnimation('attack', '⚡ THUNDER REVEAL!', 850);
-        triggerBossAnimation('damage', `⚡ -${actualDmg} DMG!`, 750);
-        triggerScreenFlash();
-        triggerScreenShake();
-        if (narrateVerses) {
-          voiceNarrator.speak("Mark 3:17! Boanerges! Sons of Thunder! Thunder reveal!");
-        }
-      } else if (card.id === 'sam_aegis') {
-        const actualDmg = Math.round(baseDmg);
-        const absorbed = Math.min(bossShield, actualDmg);
-        bossShield -= absorbed;
-        bossHp = Math.max(0, bossHp - (actualDmg - absorbed));
-        teamShield += card.teamShield || 220;
-        armorTurns = 2;
-        partyHp = Math.min(prev.maxHp, partyHp + 80);
-        if (bossShield === 0 && absorbed > 0) shieldsShattered++;
-        soundEngine.shield();
-        log = `👑 CROWNED AEGIS! -${actualDmg} DMG, +${card.teamShield || 220} TEAM BARRIER, +30% ARMOR for 2 turns, +80 HP!`;
-        triggerHeroAnimation('ward', '👑 AEGIS WARD!', 950);
-        triggerBossAnimation('damage', `🛡️ -${actualDmg} DMG!`, 750);
-        triggerScreenFlash();
-      } else if (card.id === 'sam_lance') {
-        const actualDmg = Math.round(baseDmg);
-        const shieldPierce = Math.min(bossShield, Math.ceil(actualDmg * 0.5));
-        bossShield = Math.max(0, bossShield - shieldPierce);
-        const heartDamage = actualDmg - shieldPierce;
-        bossHp = Math.max(0, bossHp - heartDamage);
-        radiantTurns = Math.max(radiantTurns, 1);
-        if (bossShield === 0 && shieldPierce > 0) shieldsShattered++;
-        soundEngine.crown();
-        log = `⚔️ WARDEN LANCE! -${shieldPierce} SHIELD / -${heartDamage} HEART DMG! 50% GLOOM PIERCE — next light card empowered!`;
-        triggerHeroAnimation('radiance', '⚔️ WARDEN LANCE!', 900);
-        triggerBossAnimation('damage', `⚔️ -${heartDamage} HEART!`, 800);
-        triggerScreenFlash();
-        triggerScreenShake();
-      } else if (card.id === 'sam_rally') {
-        const actualDmg = Math.round(baseDmg);
-        const absorbed = Math.min(bossShield, actualDmg);
-        bossShield -= absorbed;
-        bossHp = Math.max(0, bossHp - (actualDmg - absorbed));
-        partyHp = Math.min(prev.maxHp, partyHp + (card.heals || 250));
-        teamShield += card.teamShield || 300;
-        radiantTurns = 3;
-        soundEngine.verse(verses);
-        log = `✨ QUEEN'S RALLY! -${actualDmg} DMG, +${card.heals || 250} HP, +${card.teamShield || 300} TEAM BARRIER, RADIANCE x3!`;
-        triggerHeroAnimation('radiance', '✨ QUEEN’S RALLY!', 950);
-        triggerBossAnimation('damage', `✨ -${actualDmg} DMG!`, 750);
-        triggerScreenFlash();
-      } else if (card.name.includes('Samantha') || card.id === 'sam_asc') {
-        const shatter = Math.min(bossShield, 400);
-        bossShield = Math.max(0, bossShield - 400);
-        if (bossShield === 0) shieldsShattered++;
-        partyHp = Math.min(prev.maxHp, partyHp + 500);
-        teamShield += card.teamShield || 500;
-        const actualDmg = Math.round(baseDmg);
-        bossHp = Math.max(0, bossHp - actualDmg);
-        soundEngine.crown();
-        log = `👑 WARDEN JUDGMENT! Shield +500 team, 400 shatter + ${actualDmg} DMG! Judges 5:21!`;
-        triggerHeroAnimation('crown', '👑 WARDEN JUDGMENT!', 850);
-        triggerBossAnimation('damage', `💥 -${actualDmg} DMG!`, 750);
-        triggerScreenFlash();
-        if (narrateVerses) {
-          voiceNarrator.speak("Judges 5:21! March on, my soul; be strong! Warden Judgment!");
-        }
-      } else if (card.name.includes('LOWKEY')) {
-        bossShield = 0;
-        shieldsShattered++;
-        const hasAbaddonEquipped = prev.inventory.some(c => c.name.includes('ABADDON') && c.equipped);
-        if (hasAbaddonEquipped) {
-          const actualDmg = Math.round(baseDmg * 1.5 * 1.5);
-          bossHp = Math.max(0, bossHp - actualDmg);
-          soundEngine.shatter();
-          soundEngine.thunder();
-          log = `🃏👑 NEMESIS PAIR! LOWKEY + ABADDON UNLEASHED! +50% ALL DMG! LOWKEY JUDGMENT 4X + ABYSS STING 5X! -${actualDmg} DEVASTATING DAMAGE! All shields shattered! Revelation 1:15 & Revelation 9:11!`;
-          triggerHeroAnimation('attack', '🃏👑 NEMESIS PAIR!', 950);
-          triggerBossAnimation('damage', `💥 -${actualDmg} NEMESIS!`, 900);
-          triggerScreenFlash();
-          triggerScreenShake();
-          if (narrateVerses) {
-            voiceNarrator.speak("Revelation 1:15 & 9:11! Secret Nemesis Pair! Lowkey and Abaddon!");
+          const hasSamanthaEquipped = prev.inventory.some(c => (c.name.includes('Samantha') || c.id === 'sam_asc') && c.equipped);
+          if (hasSamanthaEquipped) {
+            partyHp = Math.min(prev.maxHp, partyHp + 500);
           }
-        } else {
           const actualDmg = Math.round(baseDmg * 1.5);
-          bossHp = Math.max(0, bossHp - actualDmg);
-          soundEngine.shatter();
-          log = `🃏 LOWKEY JUDGMENT 4X! -${actualDmg} DEVASTATING DAMAGE! All shields shattered! Feet of Bronze! Revelation 1:15!`;
-          triggerHeroAnimation('attack', '🃏 LOWKEY JUDGMENT!', 800);
-          triggerBossAnimation('damage', `💥 -${actualDmg}!`, 800);
-          triggerScreenFlash();
-          if (narrateVerses) {
-            voiceNarrator.speak("Revelation 1:15! His feet like unto fine bronze! Lowkey Judgment!");
-          }
-        }
-      } else if (card.name.includes('ABADDON')) {
-        bossShield = 0;
-        shieldsShattered++;
-        const hasLowkeyEquipped = prev.inventory.some(c => c.name.includes('LOWKEY') && c.equipped);
-        if (hasLowkeyEquipped) {
-          const actualDmg = Math.round(baseDmg * 1.8 * 1.5);
+          displayedDamage = actualDmg;
+          impactSubtitle = synergy ? `🔗 ${synergy.name}` : 'THUNDER STUN!';
           bossHp = Math.max(0, bossHp - actualDmg);
           soundEngine.thunder();
-          soundEngine.shatter();
-          log = `👑🃏 NEMESIS PAIR! ABADDON + LOWKEY UNLEASHED! +50% ALL DMG! ABYSS STING 5X + LOWKEY JUDGMENT 4X! -${actualDmg} BRIMSTONE DAMAGE! All shields shattered! Revelation 9:11 & Revelation 1:15!`;
-          triggerHeroAnimation('attack', '👑🃏 NEMESIS PAIR!', 950);
-          triggerBossAnimation('damage', `💥 -${actualDmg} NEMESIS!`, 900);
-          triggerScreenFlash();
-          triggerScreenShake();
-          if (narrateVerses) {
-            voiceNarrator.speak("Revelation 9:11 & 1:15! Secret Nemesis Pair! Abaddon and Lowkey!");
-          }
-        } else {
-          const actualDmg = Math.round(baseDmg * 1.8);
+          log = `⚡ THUNDER REVEAL (Mark 3:17)! -${actualDmg} DMG & Boss Stunned 1 turn!`;
+        } else if (card.name.includes('Samantha') || card.id === 'sam_asc') {
+          bossShield = Math.max(0, bossShield - 400);
+          if (bossShield === 0 && hadShieldBefore) shieldsShattered++;
+          partyHp = Math.min(prev.maxHp, partyHp + 500);
+          const actualDmg = Math.round(baseDmg);
+          displayedDamage = actualDmg;
+          impactSubtitle = synergy ? `🔗 ${synergy.name}` : 'WARDEN JUDGMENT!';
           bossHp = Math.max(0, bossHp - actualDmg);
-          soundEngine.thunder();
-          log = `👑 ABADDON ABYSS STING 5X! -${actualDmg} BRIMSTONE DAMAGE! 15-gem Crown! Firmament Blue! Revelation 9:1-11!`;
-          triggerHeroAnimation('attack', '👑 ABYSS STING!', 800);
-          triggerBossAnimation('damage', `💥 -${actualDmg}!`, 800);
-          triggerScreenFlash();
-          if (narrateVerses) {
-            voiceNarrator.speak("Revelation 9:11! King of the Abyss! Abaddon!");
-          }
-        }
-      } else if (card.id === 'crown') {
-        crownUsed = true;
-        crownsCount++;
-        bossShield = 0;
-        shieldsShattered++;
-        partyHp = prev.maxHp;
-        bossHp = Math.max(0, bossHp - baseDmg);
-        soundEngine.crown();
-        log = `👑 MAY JESUS REIGN! VANNDIAMOND CROWN SHATTERS ALL SHIELDS (-${baseDmg} DMG) + HEALS PARTY FULL!`;
-        triggerHeroAnimation('crown', '👑 CROWN BURST!', 850);
-        triggerBossAnimation('damage', `-${baseDmg} DMG!`, 750);
-        triggerScreenFlash();
-        if (narrateVerses) {
-          voiceNarrator.speak("May Jesus Reign! VannDiamond Crown of Light shatters all gloom!");
-        }
-      } else if (card.id === 'phil') {
-        const multiplier = isQteCritical ? 3.5 : (card.shieldShatterMultiplier || 2.5);
-        if (bossShield > 0) {
-          const shatterDmg = Math.round(baseDmg * multiplier);
+          soundEngine.crown();
+          log = `👑 WARDEN JUDGMENT (Judges 5:21)! -${actualDmg} DMG & +500 HP restored!`;
+        } else if (card.name.includes('LOWKEY')) {
           bossShield = 0;
-          shieldsShattered++;
-          bossHp = Math.max(0, bossHp - shatterDmg);
+          if (hadShieldBefore) shieldsShattered++;
+          const hasAbaddonEquipped = prev.inventory.some(c => c.name.includes('ABADDON') && c.equipped);
+          const actualDmg = Math.round(baseDmg * (hasAbaddonEquipped ? 2.25 : 1.5));
+          displayedDamage = actualDmg;
+          impactSubtitle = hasAbaddonEquipped ? 'NEMESIS PAIR!' : 'LOWKEY JUDGMENT!';
+          bossHp = Math.max(0, bossHp - actualDmg);
           soundEngine.shatter();
-          log = `💥 PHILIPPIANS 4:13 ${isQteCritical ? 'HOLY CRITICAL!' : 'SMITE!'} GLOOM SHIELD SHATTERED! (-${shatterDmg} DMG)`;
-          triggerHeroAnimation('attack', isQteCritical ? '💥 3.5x SHIELD CRITICAL!' : '✨ PHIL 4:13 SMITE!', 600);
-          triggerBossAnimation('damage', `💥 -${shatterDmg} SHATTER!`, 650);
-          if (narrateVerses) {
-            voiceNarrator.speak("Philippians 4:13! I can do all things through Christ who strengthens me!");
-          }
-        } else {
+          log = `🃏 LOWKEY JUDGMENT (Rev 1:15)! -${actualDmg} DMG & Shield Shattered!`;
+        } else if (card.name.includes('ABADDON')) {
+          bossShield = 0;
+          if (hadShieldBefore) shieldsShattered++;
+          const hasLowkeyEquipped = prev.inventory.some(c => c.name.includes('LOWKEY') && c.equipped);
+          const actualDmg = Math.round(baseDmg * (hasLowkeyEquipped ? 2.7 : 1.8));
+          displayedDamage = actualDmg;
+          impactSubtitle = hasLowkeyEquipped ? 'NEMESIS PAIR!' : 'ABYSS STING 5X!';
+          bossHp = Math.max(0, bossHp - actualDmg);
+          soundEngine.thunder();
+          log = `👑 ABADDON ABYSS STING (Rev 9:11)! -${actualDmg} DMG!`;
+        } else if (card.id === 'crown') {
+          crownUsed = true;
+          crownsCount++;
+          bossShield = 0;
+          if (hadShieldBefore) shieldsShattered++;
+          partyHp = prev.maxHp;
+          displayedDamage = baseDmg;
+          impactSubtitle = synergy ? `🔗 ${synergy.name}` : 'CROWN OF LIGHT!';
           bossHp = Math.max(0, bossHp - baseDmg);
-          soundEngine.verse(verses);
-          log = `✨ PHILIPPIANS 4:13 SMITE! -${baseDmg} DMG!`;
-          triggerHeroAnimation('attack', '✨ PHILIPPIANS 4:13!', 550);
-          triggerBossAnimation('damage', `-${baseDmg} DMG!`, 550);
-          if (narrateVerses) {
-            voiceNarrator.speak("Philippians 4:13! Holy smite!");
+          soundEngine.crown();
+          log = `👑 MAY JESUS REIGN! Crown of Light deals -${baseDmg} DMG, shatters shield & heals full!`;
+        } else if (card.id === 'phil' || card.name.includes('Philippians')) {
+          const multiplier = isQteCritical ? 3.5 : (card.shieldShatterMultiplier || 2.5);
+          if (bossShield > 0) {
+            const shatterDmg = Math.round(baseDmg * multiplier);
+            displayedDamage = shatterDmg;
+            impactSubtitle = isQteCritical ? '3.5× HOLY CRITICAL!' : 'SHIELD SHATTER!';
+            bossShield = 0;
+            shieldsShattered++;
+            bossHp = Math.max(0, bossHp - shatterDmg);
+            soundEngine.shatter();
+            log = `💥 PHILIPPIANS 4:13 ${isQteCritical ? 'HOLY CRITICAL!' : 'SMITE!'} Shield Shattered (-${shatterDmg} DMG)!`;
+          } else {
+            const critDmg = isQteCritical ? Math.round(baseDmg * 1.5) : baseDmg;
+            displayedDamage = critDmg;
+            impactSubtitle = synergy ? `🔗 ${synergy.name}` : (isQteCritical ? 'HOLY CRITICAL!' : 'PHIL 4:13 SMITE!');
+            bossHp = Math.max(0, bossHp - critDmg);
+            soundEngine.verse(verses);
+            log = `✨ PHILIPPIANS 4:13 SMITE! -${critDmg} DMG!`;
           }
-        }
-      } else {
-        triggerHeroAnimation('attack', `⚔️ ${card.name.toUpperCase()}!`, 550);
-        triggerBossAnimation('damage', `-${baseDmg} DMG!`, 550);
-        if (narrateVerses) {
-          voiceNarrator.speak(`${card.name}! ${card.txt}`);
-        }
-        // Standard card resolution
-        if (card.sound === 'thunder') soundEngine.thunder();
-        else if (card.sound === 'shield') soundEngine.shield();
-        else if (card.sound === 'verse') soundEngine.verse(verses);
-        else if (card.sound === 'shatter') soundEngine.shatter();
-        else soundEngine.strike();
-
-        if (card.heals) {
-          partyHp = Math.min(prev.maxHp, partyHp + card.heals + verse1Heal);
-        }
-
-        if (bossShield > 0) {
-          const absorbed = Math.min(bossShield, baseDmg);
-          bossShield -= absorbed;
-          baseDmg -= absorbed;
-          log = `⚔️ ${card.name} dealt damage! (Shield absorbed ${absorbed})`;
         } else {
-          log = `⚔️ ${card.name} struck true! -${baseDmg} DMG!`;
-        }
-        bossHp = Math.max(0, bossHp - baseDmg);
-      }
+          if (card.sound === 'thunder') soundEngine.thunder();
+          else if (card.sound === 'shield') soundEngine.shield();
+          else if (card.sound === 'verse') soundEngine.verse(verses);
+          else if (card.sound === 'shatter') soundEngine.shatter();
+          else soundEngine.strike();
 
-      // Check Mission updates
-      const updatedMissions = prev.missions.map(m => {
-        if (m.id === 'm1' && shieldsShattered > prev.shieldsShatteredCount) {
-          return { ...m, current: Math.min(m.target, m.current + 1), completed: true };
-        }
-        if (m.id === 'm2') {
-          const next = m.current + 1;
-          return { ...m, current: Math.min(m.target, next), completed: next >= m.target };
-        }
-        return m;
-      });
-
-      // Check Achievements
-      const updatedAch = prev.achievements.map(a => {
-        if (a.id === 'a1' && shieldsShattered > 0) return { ...a, unlocked: true };
-        if (a.id === 'a2' && crownsCount > 0) return { ...a, unlocked: true };
-        return a;
-      });
-
-      // Check victory
-      if (bossHp <= 0) {
-        soundEngine.victory();
-        if (narrateVerses) {
-          voiceNarrator.speak("Victory achieved! In Lumine Veritas! May Jesus Reign!");
-        }
-        const score = Math.min(
-          999999999,
-          Math.round((prev.valuation * prev.momentum) + (prev.security * 25) + (verses * 500))
-        );
-        const runGrade = prev.hp >= prev.maxHp * 0.75 && combo >= 4 ? 'S' : prev.hp >= prev.maxHp * 0.45 ? 'A' : 'B';
-
-        // Add to leaderboard if qualified
-        const newLeaderboard = [
-          ...prev.leaderboard,
-          {
-            id: String(Date.now()),
-            playerName: 'Samantha Warden (You)',
-            score,
-            chapter: prev.chapter,
-            valuation: prev.valuation + 500,
-            momentum: prev.momentum + 0.2,
-            verses,
-            date: new Date().toISOString().split('T')[0],
+          if (card.heals) {
+            partyHp = Math.min(prev.maxHp, partyHp + card.heals + verse1Heal);
           }
-        ].sort((a, b) => b.score - a.score).slice(0, 10);
 
-        const achWithBoss = updatedAch.map(a => {
-          if (a.id === 'a5' && prev.chapter >= 3) return { ...a, unlocked: true };
-          if (a.id === 'a6' && prev.valuation >= 2000) return { ...a, unlocked: true };
+          if (bossShield > 0) {
+            const pierceRatio = card.pierceRatio || 0;
+            const shieldPortion = Math.round(baseDmg * (1 - pierceRatio));
+            const piercedDirectDmg = baseDmg - shieldPortion;
+            const absorbed = Math.min(bossShield, shieldPortion);
+            bossShield -= absorbed;
+            const remainingDmg = piercedDirectDmg + (shieldPortion - absorbed);
+            displayedDamage = baseDmg;
+            if (!isWeakpointHit && !isDavidSniperCrit) {
+              impactSubtitle =
+                bossShield === 0
+                  ? 'SHIELD BROKEN!'
+                  : pierceRatio > 0
+                  ? `PIERCE ${Math.round(pierceRatio * 100)}%!`
+                  : synergy
+                  ? `🔗 ${synergy.name}`
+                  : `SHIELD -${absorbed}`;
+            }
+            bossHp = Math.max(0, bossHp - remainingDmg);
+            log = `⚔️ ${card.name} struck for ${baseDmg} DMG!${pierceRatio > 0 ? ` (${Math.round(pierceRatio * 100)}% Shield Pierce)` : ` (Shield -${absorbed})`}`;
+          } else {
+            displayedDamage = baseDmg;
+            if (!isWeakpointHit && !isDavidSniperCrit) {
+              impactSubtitle = synergy ? `🔗 ${synergy.name}` : `${card.scripture || 'STRIKE'}!`;
+            }
+            bossHp = Math.max(0, bossHp - baseDmg);
+            log = `⚔️ ${card.name} struck true for -${baseDmg} DMG!`;
+          }
+          if (card.thornReflectTurns) {
+            log += ` 🛡️ Radiant Thorn Reflect active (${card.thornReflectTurns}T)!`;
+          }
+          if (card.cleanseAndShiftWeakpoint) {
+            log += ` 🌊 Weakpoint shifted to ${card.cleanseAndShiftWeakpoint}!`;
+          }
+          if (card.shieldStrip) {
+            log += ` 🎺 Trumpet stripped Boss Shield!`;
+          }
+        }
+
+        if (isWeakpointHit) {
+          log = `🎯 WEAKPOINT EXPLOIT (${activeWeakpoint} ×${weakpointMult.toFixed(2)})! ${log}`;
+          showToast(`🎯 ${activeWeakpoint} WEAKPOINT!`, `×${weakpointMult.toFixed(2)} DMG · Bonus Poise Shred!`);
+        }
+        if (elementalReaction) {
+          log = `⚡ ${elementalReaction.summary} ${log}`;
+          showToast(`⚡ ${elementalReaction.name}!`, elementalReaction.badgeText);
+        }
+        if (synergy) {
+          log = `🔗 ${synergy.summary} ${log}`;
+          showToast(`🔗 ${synergy.name}!`, synergy.badgeText);
+        }
+
+        // Layer escalating combo chime, elemental vortex, execution horn & crit impact audio
+        soundEngine.comboStrike(combo);
+        if (elementalReaction) {
+          soundEngine.elementalReaction();
+          setReactionPulseId(Date.now());
+        }
+        if (inExecutionWindow) {
+          soundEngine.omegaExecution();
+          setExecutionPulseId(Date.now());
+        }
+        if (isAnyCrit || isWeakpointHit || elementalReaction || inExecutionWindow) {
+          soundEngine.critImpact();
+        }
+
+        const shieldBrokenNow = hadShieldBefore && bossShield === 0;
+        if (shieldBrokenNow) {
+          setShieldBreakPulseId(Date.now());
+          soundEngine.shieldBreak3D();
+        }
+
+        // Boss Poise / Guard-Break Engine (boosted by card.poiseDamage, Weakpoint Exploit, Elemental Reaction, Stance & Field Resonance)
+        const bossMaxPoise = prev.bossMaxPoise || computeBossMaxPoise(prev.chapter, prev.battleDifficulty || 'STANDARD');
+        let bossPoise = typeof prev.bossPoise === 'number' ? prev.bossPoise : bossMaxPoise;
+        let guardBreakTriggered = false;
+        let nextGuardBreaksCount = prev.guardBreaksCount || 0;
+
+        if (bossHp > 0) {
+          if (prev.bossStaggered) {
+            // Consumed the vulnerable stagger hit; boss regains composure next turn unless re-staggered
+            bossStaggered = Boolean(synergy?.applyStagger);
+          } else {
+            const rawPoiseDrain =
+              (card.poiseDamage || (card.cost >= 2 ? 32 : 22)) +
+              (synergy ? 24 + (synergy.bonusPoiseShred || 0) : 0) +
+              (elementalReaction?.bonusPoiseShred || 0) +
+              (isWeakpointHit ? 18 + weakpointLensLvl * 12 : 0) +
+              (isQteCritical || card.id === 'faith_overdrive' ? 35 : 0) +
+              (isFeverCrit || isDavidSniperCrit ? 12 : 0) +
+              (shieldBrokenNow ? 28 : 0);
+            const poiseDrain = Math.round(
+              rawPoiseDrain *
+                (1 + sonicResonanceLvl * 0.15) *
+                fieldResonance.poiseMult *
+                effectiveStancePoiseMult
+            );
+            bossPoise = Math.max(0, bossPoise - poiseDrain);
+            if (bossPoise <= 0) {
+              guardBreakTriggered = true;
+              nextGuardBreaksCount += 1;
+              bossPoise = bossMaxPoise;
+              bossStaggered = true;
+              isStunnedByThunder = true;
+              energy = Math.min(prev.maxEnergy, energy + 1);
+              overdrive = Math.min(100, overdrive + 20);
+              const resonanceBreakDmg = sonicResonanceLvl * 160;
+              if (resonanceBreakDmg > 0) {
+                bossHp = Math.max(0, bossHp - resonanceBreakDmg);
+                displayedDamage += resonanceBreakDmg;
+              }
+              impactSubtitle = '💥 GUARD BREAK! +1⚡ · STUN!';
+              soundEngine.guardBreak();
+              setBattleGuardBreaks((c) => c + 1);
+              log = `💥 GUARD BREAK! Boss STAGGERED & STUNNED (+1⚡, +20% OD${resonanceBreakDmg > 0 ? `, -${resonanceBreakDmg} Resonance Blast` : ''})! ${log}`;
+              showToast('💥 GUARD BREAK!', 'Boss Stunned · +1⚡ Energy · Next strike deals 1.45× DMG!');
+            }
+          }
+        }
+
+        // CATACLYSM / HEAVY CHARGE INTERRUPT MECHANIC (Hitting Weakpoint or Guard Break while Boss is charging cancels attack!)
+        let bossInterrupted = false;
+        if (bossHp > 0 && isHeavyIntent && (guardBreakTriggered || isWeakpointHit)) {
+          bossInterrupted = true;
+          const interruptShockDmg = 320;
+          bossHp = Math.max(0, bossHp - interruptShockDmg);
+          displayedDamage += interruptShockDmg;
+          energy = Math.min(prev.maxEnergy, energy + 1);
+          soundEngine.cataclysmInterrupt();
+          impactSubtitle = '💥 CHARGE INTERRUPTED! +320 DMG · +1⚡';
+          log = `💥 CHARGE INTERRUPTED! Boss Heavy Attack cancelled (-${interruptShockDmg} Shockwave & +1⚡)! ${log}`;
+          showToast('💥 CHARGE INTERRUPTED!', 'Boss attack cancelled · +320 Shockwave DMG & +1⚡ Energy!');
+        }
+
+        // DYNAMIC MID-BATTLE ARENA TRIAL CONTRACT PROGRESSION
+        let nextContract = prev.activeContract ? { ...prev.activeContract } : null;
+        let contractBonusFragments = 0;
+        if (nextContract && !nextContract.completed) {
+          if (nextContract.kind === 'WEAKPOINTS' && isWeakpointHit) {
+            nextContract.current += 1;
+          } else if (nextContract.kind === 'SYNERGIES' && synergy) {
+            nextContract.current += 1;
+          } else if (nextContract.kind === 'GUARD_BREAK' && guardBreakTriggered) {
+            nextContract.current += 1;
+          } else if (nextContract.kind === 'COMBO_STREAK') {
+            nextContract.current = Math.max(nextContract.current, combo);
+          }
+          if (nextContract.current >= nextContract.target) {
+            nextContract.completed = true;
+            contractBonusFragments = nextContract.rewardFragments;
+            overdrive = Math.min(100, overdrive + 40);
+            energy = Math.min(prev.maxEnergy, energy + 1);
+            partyHp = Math.min(prev.maxHp, partyHp + 150);
+            soundEngine.contractComplete();
+            log = `🏆 ARENA TRIAL COMPLETE (+${contractBonusFragments}💎, +40% OD, +1⚡, +150 HP)! ${log}`;
+            showToast(
+              `🏆 ARENA TRIAL COMPLETE!`,
+              `+${contractBonusFragments} 💎 Fragments · +40% Overdrive · +1⚡ Energy · +150 HP!`
+            );
+          }
+        }
+
+        // Check Boss Phase 2 Enraged Awakening (< 50% HP) with Chapter 4-6 dynamic ATK enrage scaling
+        if (bossHp > 0 && bossHp <= prev.bossMax * 0.5 && bossPhase === 1) {
+          bossPhase = 2;
+          soundEngine.phase2Roar();
+          const phase2ShieldRestore = Math.round(prev.bossMaxShield * 0.25);
+          bossShield = Math.min(prev.bossMaxShield, bossShield + phase2ShieldRestore);
+          const currentBoss = CHAPTER_BOSSES[prev.chapter] || CHAPTER_BOSSES[1];
+          const expandedMeta = EXPANDED_CAMPAIGN_CHAPTERS.find((c) => c.chapterNumber === prev.chapter);
+          const enrageBonusPct = expandedMeta ? expandedMeta.bossPhase2EnrageAtkBonusPct : 20;
+          phase2TriggeredBossName = prev.activeGhostName ? `Ghost ${prev.activeGhostName}` : currentBoss.name;
+          log += ` 🔥 PHASE 2 ENRAGED! ${phase2TriggeredBossName} surges (+${phase2ShieldRestore} Shield, +${enrageBonusPct}% ATK)!`;
+          showToast(`🔥 BOSS PHASE 2: ENRAGED!`, `${phase2TriggeredBossName} restores +${phase2ShieldRestore} Shield & +${enrageBonusPct}% ATK!`);
+
+          // Mid-Battle Sanctuary Relic Blessing Drop on Phase 2 Awakening (Chapter 3+ or Gauntlet!)
+          if ((prev.chapter >= 3 || prev.gauntletActive) && (prev.activeRelics || []).length < 5) {
+            const existingRelics = prev.activeRelics || [];
+            window.setTimeout(() => {
+              soundEngine.phase2RelicDrop();
+              setRelicChoices(pickThreeRandomRelics(existingRelics));
+              showToast('✨ SANCTUARY PHASE-2 BLESSING!', 'Draft a bonus Sacred Relic mid-battle to turn the tide!');
+            }, 950);
+          }
+        }
+
+        triggerBossAnimation('damage', null, 720);
+        setBattleDamageDealt((curr) => curr + displayedDamage);
+        if (synergy) {
+          setBattleSynergies((curr) => curr + 1);
+        }
+        appendReplayEvent({
+          turn: prev.turn || 1,
+          kind: card.id === 'faith_overdrive' ? 'overdrive' : synergy ? 'synergy' : 'strike',
+          title: guardBreakTriggered
+            ? `GUARD BREAK! · ${card.scripture || card.name}`
+            : synergy
+            ? `${synergy.name} · ${card.scripture || card.name}`
+            : card.scripture || card.name,
+          detail: guardBreakTriggered
+            ? `Shattered Boss Poise! Stunned + 1.45× Vulnerable · Combo ${combo}×`
+            : shieldBrokenNow
+            ? `Shattered Gloom Shield! Combo ${combo}×`
+            : `${impactSubtitle} · Combo ${combo}×`,
+          damage: displayedDamage,
+        });
+        if (phase2TriggeredBossName) {
+          appendReplayEvent({
+            turn: prev.turn || 1,
+            kind: 'boss_phase',
+            title: `${phase2TriggeredBossName} — Phase 2 Enraged`,
+            detail: `Restored 25% Gloom Shield & surged attack power.`,
+          });
+        }
+        setImpactBurstFx({
+          id: attackFxId,
+          theme: vfxTheme,
+          damageText: `-${displayedDamage.toLocaleString()}`,
+          subtitle: impactSubtitle,
+          shieldBroken: shieldBrokenNow || guardBreakTriggered,
+          isCritical:
+            guardBreakTriggered ||
+            isFeverCrit ||
+            isQteCritical ||
+            Boolean(card.isLegendary) ||
+            Boolean(card.isAscension) ||
+            Boolean(synergy),
+        });
+
+        const updatedMissions = prev.missions.map(m => {
+          if (m.id === 'm1' && shieldsShattered > prev.shieldsShatteredCount) {
+            return { ...m, current: Math.min(m.target, m.current + 1), completed: true };
+          }
+          if (m.id === 'm2') {
+            const next = m.current + 1;
+            return { ...m, current: Math.min(m.target, next), completed: next >= m.target };
+          }
+          if (m.id === 'm4' && synergy) {
+            const next = m.current + 1;
+            return { ...m, current: Math.min(m.target, next), completed: next >= m.target };
+          }
+          return m;
+        });
+
+        const updatedAch = prev.achievements.map(a => {
+          if (a.id === 'a1' && shieldsShattered > 0) return { ...a, unlocked: true };
+          if (a.id === 'a2' && crownsCount > 0) return { ...a, unlocked: true };
+          if (a.id === 'a9' && nextSynergiesTriggered >= 10) return { ...a, unlocked: true };
           return a;
         });
 
-        // Unlock next campaign node
-        const nextChapter = prev.chapter + 1;
-        const updatedUnlockedNodes = Array.from(new Set([...(prev.unlockedNodes || [1, 2]), nextChapter]));
-
-        const isOverlordBeaten = prev.chapter === 3 || prev.overlordUnlocked;
-        const isPhantasmBeaten = prev.chapter === 2 || prev.phantasmUnlocked;
-        const alreadyHasOverlord = prev.inventory.some(c => c.id === 'overlord_asc' || c.name.includes('Overlord'));
-        const alreadyHasPhantasm = prev.inventory.some(c => c.id === 'phantasm_asc' || c.name.includes('Phantasm'));
-        let updatedInventory = prev.inventory;
-        if (prev.chapter === 3 && !alreadyHasOverlord) {
-          updatedInventory = [OVERLORD_PLAYABLE_ASCENSION_CARD, ...updatedInventory];
+        // XP gain per card strike (+20 XP scaled by Difficulty)
+        const diffConfig = BATTLE_DIFFICULTIES[prev.battleDifficulty || 'STANDARD'];
+        const strikeXp = computeXpAndLevel(prev.xp || 0, prev.level || 1, Math.round(20 * diffConfig.xpMult));
+        if (strikeXp.leveledUp) {
+          showToast(
+            `🌟 LEVEL UP! LV ${strikeXp.level} ${getPlayerRankTitle(strikeXp.level)}`,
+            `+${strikeXp.bonusFragments} Faith Fragments Bonus!`
+          );
         }
-        if (prev.chapter === 2 && !alreadyHasPhantasm) {
-          updatedInventory = [PHANTASM_PLAYABLE_ASCENSION_CARD, ...updatedInventory];
+
+        if (bossHp <= 0) {
+          bossDefeatedThisStrike = true;
+          soundEngine.victory();
+          if (narrateVerses) {
+            voiceNarrator.speak('Victory achieved! In Lumine Veritas! May Jesus Reign!');
+          }
+
+          // Calculate 3-Star Battle Mastery Rating
+          const hpRatio = partyHp / Math.max(1, prev.maxHp);
+          const starsEarned =
+            1 +
+            (hpRatio >= 0.6 ? 1 : 0) +
+            (highestCombo >= 3 || shieldsShattered > prev.shieldsShatteredCount ? 1 : 0);
+          const starBonusFragments = starsEarned * 50;
+          const gauntletWaveNum = prev.gauntletActive ? (prev.gauntletWave || 1) : 0;
+          const gauntletBonusFragments = prev.gauntletActive ? 150 * gauntletWaveNum : 0;
+          const expandedChapterMeta = EXPANDED_CAMPAIGN_CHAPTERS.find((c) => c.chapterNumber === prev.chapter);
+          const chapterBaseReward = prev.activeGhostName
+            ? 450 + (prev.gauntletWave || 1) * 75
+            : expandedChapterMeta
+            ? expandedChapterMeta.rewardFragments
+            : 500;
+          const vipBoost = prev.lightPassActive ? 1.5 : 1.0;
+          const omegaPowerYieldMult = 1 + omegaPowerLvl * 0.1;
+          const seasonFragMult = weeklySeason ? weeklySeason.fragmentYieldMult : 1.0;
+          const gradeResult = evaluateCombatGrade({
+            hpRatio,
+            turns: prev.turn || 1,
+            synergies: battleSynergies + (synergy ? 1 : 0),
+            parries: battleParries,
+            guardBreaks: battleGuardBreaks + (guardBreakTriggered ? 1 : 0),
+            highestCombo,
+            contractCompleted: Boolean(nextContract?.completed),
+          });
+          setLastVictoryGradeInfo(gradeResult);
+
+          const baseVictoryFragments = Math.round(
+            (chapterBaseReward + starBonusFragments + gauntletBonusFragments) *
+            (1 + omegaBlessingLvl * 0.15) *
+            omegaPowerYieldMult *
+            diffConfig.rewardMult *
+            seasonFragMult *
+            vipBoost *
+            gradeResult.bonusMult
+          );
+          setLastVictoryFragments(baseVictoryFragments);
+          setVictoryDoubled(false);
+
+          // Contribute verified victory damage to the Weekly Fellowship Guild Raid Boss
+          const raidContributionDmg = Math.max(500, Math.min(25_000, prev.bossMax));
+          contributeGuildRaidDamage({
+            playerId: prev.playerId || 'CF-OMEGA',
+            handle: `${HERO_LEAD_PASSIVES[leadHero].shortName}_${(prev.playerId || 'OMEGA').slice(-4)}`,
+            heroId: leadHero,
+            damage: raidContributionDmg,
+          }).then((updatedRaid) => {
+            if (updatedRaid) {
+              setGuildRaidStatus(updatedRaid);
+              showToast(
+                '⚔️ GUILD RAID CONTRIBUTION!',
+                `-${raidContributionDmg.toLocaleString()} DMG dealt to ${updatedRaid.bossName}`
+              );
+            }
+          });
+
+          // Boss Victory XP (+140 XP + Wave Bonus scaled by Difficulty)
+          const victoryXp = computeXpAndLevel(
+            strikeXp.xp,
+            strikeXp.level,
+            Math.round((140 + gauntletWaveNum * 30) * diffConfig.xpMult)
+          );
+          if (victoryXp.leveledUp) {
+            showToast(
+              `🌟 LEVEL UP! LV ${victoryXp.level} ${getPlayerRankTitle(victoryXp.level)}`,
+              `+${victoryXp.bonusFragments} Faith Fragments Bonus!`
+            );
+          }
+
+          const score = Math.min(
+            999999999,
+            Math.round((prev.valuation * prev.momentum) + (prev.security * 25) + (verses * 500) + starsEarned * 400 + gauntletWaveNum * 800)
+          );
+
+          // HMAC-verified server submission for Endless Omega Gauntlet runs -> publishes verified Ghost Challenger
+          if (prev.gauntletActive && gauntletWaveNum > 0) {
+            const playerIdToSign = prev.playerId || 'CF-OMEGA';
+            const deckIdsToSubmit = (prev.customDeckIds && prev.customDeckIds.length === 8)
+              ? prev.customDeckIds
+              : playableHand.slice(0, 8).map((c) => c.id);
+            submitVerifiedGauntletRun({
+              playerId: playerIdToSign,
+              playerHandle: `Warden_${playerIdToSign.slice(-4)}`,
+              heroId: prev.activeHeroId || 'samantha',
+              waveCleared: gauntletWaveNum,
+              score,
+              relicIds: prev.activeRelics || [],
+              deckCardIds: deckIdsToSubmit,
+            }).then((res) => {
+              if (res.verified) {
+                fetchVerifiedGhostChallengers().then((ghosts) => {
+                  if (ghosts.length > 0) setGhostChallengers(ghosts);
+                });
+              }
+            });
+          }
+
+          const newLeaderboard = [
+            ...prev.leaderboard,
+            {
+              id: String(Date.now()),
+              playerName: `${HERO_LEAD_PASSIVES[leadHero].shortName} (You)`,
+              score,
+              chapter: prev.chapter,
+              valuation: prev.valuation + 500,
+              momentum: prev.momentum + 0.2,
+              verses,
+              date: new Date().toISOString().split('T')[0],
+            }
+          ].sort((a, b) => b.score - a.score).slice(0, 10);
+
+          const missionsWithVictory = updatedMissions.map(m => {
+            if (m.id === 'm5' && (prev.gauntletActive || Boolean(prev.activeGhostName))) {
+              return { ...m, current: 1, completed: true };
+            }
+            return m;
+          });
+
+          const nextBestGauntlet = prev.gauntletActive
+            ? Math.max(prev.bestGauntletWave || 0, gauntletWaveNum)
+            : (prev.bestGauntletWave || 0);
+
+          const achWithBoss = updatedAch.map(a => {
+            if (a.id === 'a5' && prev.chapter >= 3) return { ...a, unlocked: true };
+            if (a.id === 'a6' && prev.valuation >= 2000) return { ...a, unlocked: true };
+            if (a.id === 'a7' && prev.chapter >= 6 && !prev.gauntletActive && !prev.activeGhostName) return { ...a, unlocked: true };
+            if (a.id === 'a8' && nextBestGauntlet >= 5) return { ...a, unlocked: true };
+            return a;
+          });
+
+          const nextChapter = Math.min(6, prev.chapter + 1);
+          const updatedUnlockedNodes = Array.from(new Set([...(prev.unlockedNodes || [1, 2]), nextChapter]));
+
+          const isOverlordBeaten = prev.chapter === 3 || prev.overlordUnlocked;
+          const isPhantasmBeaten = prev.chapter === 2 || prev.phantasmUnlocked;
+          const alreadyHasOverlord = prev.inventory.some(c => c.id === 'overlord_asc' || c.name.includes('Overlord'));
+          const alreadyHasPhantasm = prev.inventory.some(c => c.id === 'phantasm_asc' || c.name.includes('Phantasm'));
+          const alreadyHasSilas = prev.inventory.some(c => c.id === 'silas_asc' || c.name.includes('Silas'));
+          const alreadyHasSam = prev.inventory.some(c => c.id === 'sam_asc' || c.name.includes('Samantha Crowned Ascension'));
+          let updatedInventory = prev.inventory;
+          if (prev.chapter === 3 && !alreadyHasOverlord) {
+            updatedInventory = [OVERLORD_PLAYABLE_ASCENSION_CARD, ...updatedInventory];
+          }
+          if (prev.chapter === 2 && !alreadyHasPhantasm) {
+            updatedInventory = [PHANTASM_PLAYABLE_ASCENSION_CARD, ...updatedInventory];
+          }
+          if (prev.chapter === 5 && !alreadyHasSilas) {
+            updatedInventory = [SILAS_UNCHAINED_ASCENSION_CARD, ...updatedInventory];
+          }
+          if (prev.chapter === 6 && !alreadyHasSam) {
+            updatedInventory = [SAMANTHA_ASCENSION_CARD, ...updatedInventory];
+          }
+
+          return {
+            ...prev,
+            energy,
+            overdrive,
+            hp: partyHp,
+            heroShield,
+            bossHp: 0,
+            bossShield: 0,
+            bossBurnTurns: 0,
+            bossStaggered: false,
+            valuation: prev.valuation + 500,
+            fragments:
+              prev.fragments +
+              baseVictoryFragments +
+              (inExecutionWindow ? 75 : 0) +
+              contractBonusFragments +
+              strikeXp.bonusFragments +
+              victoryXp.bonusFragments,
+            xp: victoryXp.xp,
+            level: victoryXp.level,
+            lastVictoryStars: starsEarned,
+            lastVictoryGrade: gradeResult.grade,
+            activeContract: nextContract,
+            extraActions: 0,
+            bossAdaptedResistance: null,
+            highestCombo,
+            bestGauntletWave: nextBestGauntlet,
+            unlockedNodes: updatedUnlockedNodes,
+            inventory: updatedInventory,
+            cardMastery: updatedCardMastery,
+            synergiesTriggeredCount: nextSynergiesTriggered,
+            overlordUnlocked: isOverlordBeaten,
+            phantasmUnlocked: isPhantasmBeaten,
+            wins: (prev.wins || 0) + 1,
+            bossRushProgress: Math.min(3, (prev.bossRushProgress || 0) + 1),
+            verses,
+            combo,
+            log: prev.activeGhostName
+              ? `👻 GHOST DEFEATED [RANK ${gradeResult.grade}]: ${prev.activeGhostName} (${'★'.repeat(starsEarned)})! +${baseVictoryFragments} 💎!`
+              : prev.gauntletActive
+              ? `♾️ GAUNTLET WAVE ${gauntletWaveNum} CLEARED [RANK ${gradeResult.grade}]! +${baseVictoryFragments} 💎 (HMAC Verified)!`
+              : `🏆 CHAPTER ${prev.chapter} VICTORY [RANK ${gradeResult.grade} · ${gradeResult.label}]! +${baseVictoryFragments} 💎!`,
+            missions: missionsWithVictory,
+            achievements: achWithBoss,
+            leaderboard: newLeaderboard,
+            shieldsShatteredCount: shieldsShattered,
+            crownsUsedCount: crownsCount,
+          };
+        }
+
+        const isBossBlocked = isStunnedByThunder || paralyzeTurns > 0;
+        if (paralyzeTurns > 0) {
+          paralyzeTurns -= 1;
+        }
+
+        // Compute boss intent for this counter-turn (with Chapter 4-6 Phase 2 enrage % & Difficulty ATK multiplier)
+        const bossBase = CHAPTER_BOSSES[prev.chapter] || CHAPTER_BOSSES[1];
+        const expandedChMeta = EXPANDED_CAMPAIGN_CHAPTERS.find((c) => c.chapterNumber === prev.chapter);
+        const phase2AtkBonusPct = expandedChMeta ? expandedChMeta.bossPhase2EnrageAtkBonusPct : 20;
+        const gauntletAtkScale = prev.gauntletActive ? Math.max(0, (prev.gauntletWave || 1) - 1) * 18 : 0;
+        const nextRecentTags = [...(prev.recentCardTags || []).slice(-3), card.damageTag || 'SHATTER'];
+        const turnIntent = computeBossIntent(
+          bossBase.attackPower + gauntletAtkScale,
+          prev.turn || 1,
+          bossPhase === 2,
+          bossStaggered,
+          phase2AtkBonusPct,
+          diffConfig.bossAtkMult,
+          {
+            heroShield,
+            heroHpRatio: partyHp / Math.max(1, prev.maxHp),
+            combo,
+            bossShieldRatio: prev.bossMaxShield > 0 ? bossShield / prev.bossMaxShield : 0,
+            recentTags: nextRecentTags,
+          }
+        );
+
+        // MOMENTUM EXTRA ACTION ("ACT AGAIN!") LOOP — Guard Break, Charge Interrupt, or Weakpoint+Synergy Chain!
+        const wasUsingBonusAction = (prev.extraActions || 0) > 0;
+        const earnedExtraAction =
+          !wasUsingBonusAction &&
+          (guardBreakTriggered || bossInterrupted || (isWeakpointHit && Boolean(synergy)));
+        const nextExtraActions = earnedExtraAction ? 1 : 0;
+
+        if (earnedExtraAction) {
+          soundEngine.extraAction();
+          showToast('⚡ BONUS ACTION — ACT AGAIN!', 'Strike immediately before the Boss retaliates!');
+          log += ' ⚡ BONUS ACTION! Strike again before Boss reacts!';
+        } else if (!isBossBlocked && !bossInterrupted) {
+          triggerBossCounterTurn(turnIntent.damage, turnIntent.shieldRegen || 0, Boolean(prev.autoGuard), 1.0);
+        } else if (bossInterrupted) {
+          log += ' (Boss Heavy Attack Cancelled — free turn!)';
+        } else {
+          log += isStunnedByThunder ? ' (Boss Stunned — free turn!)' : ' (Boss Paralyzed — free turn!)';
+        }
+
+        // If boss adapted to element spam, notify player cleanly once it activates
+        const nextAdaptedResist = turnIntent.adaptedResistance || null;
+        if (nextAdaptedResist && nextAdaptedResist !== prev.bossAdaptedResistance) {
+          showToast(
+            `🛡️ BOSS ADAPTED: ${nextAdaptedResist} RESIST!`,
+            `Boss resists repeated ${nextAdaptedResist} strikes (-30% DMG). Rotate elements!`
+          );
         }
 
         return {
           ...prev,
-          bossHp: 0,
-          bossShield: 0,
-          valuation: prev.valuation + 500,
-          fragments: prev.fragments + 500,
-          unlockedNodes: updatedUnlockedNodes,
-          inventory: updatedInventory,
-          overlordUnlocked: isOverlordBeaten,
-          phantasmUnlocked: isPhantasmBeaten,
-          wins: (prev.wins || 0) + 1,
-          bossRushProgress: Math.min(3, (prev.bossRushProgress || 0) + 1),
-          lastRunGrade: runGrade,
+          energy,
+          overdrive,
           verses,
           combo,
-          log: prev.chapter === 2
-            ? `🏆 RUN GRADE ${runGrade}! CHAPTER 2 PHANTASM DEFEATED! Phantasm Redeemed Playable Ascension UNLOCKED! +500 💎 Fragments! 1 John 4:4!`
-            : prev.chapter === 3
-            ? `🏆 RUN GRADE ${runGrade}! CHAPTER 3 OVERLORD DEFEATED! Overlord Redeemed Playable Ascension UNLOCKED! +500 💎 Fragments! In Lumine Veritas!`
-            : `🏆 RUN GRADE ${runGrade}! CHAPTER ${prev.chapter} BOSS SLAIN! +500 💎 Fragments Awarded! In Lumine Veritas!`,
-          missions: updatedMissions,
-          achievements: achWithBoss,
-          leaderboard: newLeaderboard,
+          highestCombo,
+          hp: partyHp,
+          heroShield,
+          bossHp,
+          bossShield,
+          bossPoise,
+          bossMaxPoise,
+          bossWeakpoint: nextAdaptedResist ? turnIntent.exposedWeakpoint : nextBossWeakpoint,
+          bossAdaptedResistance: nextAdaptedResist,
+          extraActions: nextExtraActions,
+          activeContract: nextContract,
+          bossAdaptStance: turnIntent.stance,
+          thornReflectTurns,
+          recentCardTags: nextRecentTags,
+          focusEmpowered: false,
+          guardBreaksCount: nextGuardBreaksCount,
+          bossBurnTurns,
+          bossPhase,
+          bossStaggered,
+          lastCardId: card.id === 'faith_overdrive' ? prev.lastCardId : card.id,
+          lastElementTag: card.damageTag || prev.lastElementTag || null,
+          crownUsed,
+          cardMastery: updatedCardMastery,
+          synergiesTriggeredCount: nextSynergiesTriggered,
+          xp: strikeXp.xp,
+          level: strikeXp.level,
+          fragments: prev.fragments + strikeXp.bonusFragments + contractBonusFragments,
           shieldsShatteredCount: shieldsShattered,
           crownsUsedCount: crownsCount,
-          screen: 'victory',
+          missions: updatedMissions,
+          achievements: updatedAch,
+          phantasmRevealed: prev.phantasmRevealed || revealsPhantasm,
+          stunned: isStunnedByThunder,
+          paralyzed: paralyzeTurns,
+          ccCleanse: cleansesCc || prev.ccCleanse,
+          tankTurns,
+          stealthTurns,
+          log,
         };
-      }
+      });
 
-      // Proceed to Enemy Turn with Dodge Bar (unless stunned or paralyzed)
-      const isBossBlocked = isStunnedByThunder || paralyzeTurns > 0;
-      if (paralyzeTurns > 0) {
-        paralyzeTurns -= 1;
-      }
-
-      if (!isBossBlocked) {
-        battlePhaseRef.current = 'enemy-delay';
-        const epoch = battleEpochRef.current;
-        setTimeout(() => {
-          if (epoch !== battleEpochRef.current || battlePhaseRef.current !== 'enemy-delay') return;
-          const boss = CHAPTER_BOSSES[prev.chapter] || CHAPTER_BOSSES[1];
-          const intent = getEnemyIntent(boss, prev.turn);
-          const incoming = Math.max(1, intent.damage + Math.floor(Math.random() * 16) - 8);
-          setPendingEnemyDamage(incoming);
-          setState(current => ({ ...current, enemyIntent: intent.label, enemyIntentDamage: incoming }));
-          battlePhaseRef.current = 'dodge';
-          setIsDodging(true);
-        }, 700);
-      } else {
-        battlePhaseRef.current = 'ready';
-        if (isStunnedByThunder) {
-          log += ' (Boss Stunned! Enemy attack skipped!)';
-        } else {
-          log += ` (Boss Paralyzed! Enemy attack skipped! ${paralyzeTurns > 0 ? '1 turn remaining!' : 'Paralyze expired!'})`;
+      // Trigger async live AI Boss Banter if Phase 2 Enraged just awakened
+      window.setTimeout(() => {
+        if (phase2TriggeredBossName) {
+          fetchPhase2BossTaunt(phase2TriggeredBossName, card.scripture || card.name);
         }
+      }, 100);
+
+      setTimeout(() => {
+        setImpactBurstFx((curr) => (curr?.id === attackFxId ? null : curr));
+        setIsAttackAnimating(false);
+        if (bossDefeatedThisStrike) {
+          adMediation.recordBattleCompletedAndCheckInterstitial(Boolean(state.lightPassActive));
+          setState(prev => (prev.bossHp <= 0 ? { ...prev, screen: 'victory' } : prev));
+        }
+      }, 880);
+    }, 480);
+  };
+
+  // TACTICAL FOCUS (Free Action, 3T Cooldown: +1⚡ Energy, +30% DMG Next Strike, Scans & Rotates Boss Weakpoint)
+  const handleTacticalFocus = () => {
+    if (isAttackAnimating || isDodging || relicChoices || (state.tacticalFocusCooldown || 0) > 0) return;
+    soundEngine.tacticalFocus();
+    triggerHeroAnimation('dodge', '🎯 FOCUS +1⚡ · +30% DMG', 650);
+    setState((prev) => {
+      const nextWp = getNextBossWeakpoint(prev.bossWeakpoint || currentBossIntent.exposedWeakpoint, (prev.turn || 1) + 1);
+      return {
+        ...prev,
+        energy: Math.min(prev.maxEnergy, prev.energy + 1),
+        tacticalFocusCooldown: 3,
+        focusEmpowered: true,
+        bossWeakpoint: nextWp,
+        log: `🎯 TACTICAL FOCUS: +1⚡ Energy, next strike +30% DMG & Boss Weakpoint locked to ${nextWp}!`,
+      };
+    });
+    showToast('🎯 TACTICAL FOCUS!', '+1⚡ Energy · Next Strike +30% DMG · Weakpoint Scanned!');
+  };
+
+  // MID-BATTLE FELLOWSHIP TAG-IN ASSIST (Free Action, 4T Cooldown: Swap Active Leader + Trigger Signature Arrival Assist!)
+  const handleTagSwapHero = (newHeroId: HeroLeadId) => {
+    if (
+      isAttackAnimating ||
+      isDodging ||
+      relicChoices ||
+      (state.tagSwapCooldown || 0) > 0 ||
+      newHeroId === (state.activeHeroId || 'samantha')
+    ) {
+      return;
+    }
+    const heroMeta = HERO_LEAD_PASSIVES[newHeroId];
+    soundEngine.tagInAssist();
+    triggerHaptic(24);
+    setTagPulseId(Date.now());
+    triggerHeroAnimation('crown', `✨ TAG-IN: ${heroMeta.shortName.toUpperCase()}!`, 750);
+
+    setState((prev) => {
+      let heroShield = prev.heroShield || 0;
+      let overdrive = prev.overdrive || 0;
+      let energy = prev.energy;
+      let bossShield = prev.bossShield;
+      let bossHp = prev.bossHp;
+      let bossPoise = typeof prev.bossPoise === 'number' ? prev.bossPoise : (prev.bossMaxPoise || 100);
+      let bossStaggered = Boolean(prev.bossStaggered);
+      let bossBurnTurns = prev.bossBurnTurns || 0;
+      let bossWeakpoint = prev.bossWeakpoint || currentBossIntent.exposedWeakpoint;
+      let assistSummary = '';
+
+      if (newHeroId === 'samantha') {
+        heroShield += 220;
+        overdrive = Math.min(100, overdrive + 15);
+        assistSummary = '+220🛡️ Aegis Shield & +15% Overdrive!';
+      } else if (newHeroId === 'peter') {
+        if (bossShield > 0) {
+          const stripped = Math.min(bossShield, 380);
+          bossShield = Math.max(0, bossShield - stripped);
+          assistSummary = `Shattered -${stripped} Boss Shield!`;
+        } else {
+          bossHp = Math.max(1, bossHp - 240);
+          setBattleDamageDealt((c) => c + 240);
+          assistSummary = 'Struck for -240 Holy Assist DMG!';
+        }
+        triggerBossAnimation('damage', '⚡ PETER TAG STRIKE!', 550);
+      } else if (newHeroId === 'john') {
+        energy = Math.min(prev.maxEnergy, energy + 1);
+        bossWeakpoint = 'THUNDER';
+        bossHp = Math.max(1, bossHp - 180);
+        setBattleDamageDealt((c) => c + 180);
+        assistSummary = '+1⚡ Energy, -180 Thunder DMG & Exposed THUNDER Weakpoint!';
+        triggerBossAnimation('damage', '⚡ THUNDER EXPOSED!', 550);
+      } else if (newHeroId === 'silas') {
+        bossBurnTurns = Math.max(bossBurnTurns, 2);
+        bossPoise = Math.max(0, bossPoise - 45);
+        if (bossPoise <= 0 && !bossStaggered) {
+          bossPoise = prev.bossMaxPoise || 100;
+          bossStaggered = true;
+          soundEngine.guardBreak();
+          setBattleGuardBreaks((c) => c + 1);
+          assistSummary = 'GUARD BREAK (-45 Poise) & 2T Holy Fire Burn!';
+        } else {
+          assistSummary = '-45 Boss Poise & 2T Holy Fire Burn!';
+        }
+        triggerBossAnimation('damage', '🔥 SILAS CHAIN BREAK!', 550);
       }
+
+      appendReplayEvent({
+        turn: prev.turn || 1,
+        kind: 'synergy',
+        title: `Tag-In Assist · ${heroMeta.shortName}`,
+        detail: assistSummary,
+      });
 
       return {
         ...prev,
+        activeHeroId: newHeroId,
+        tagSwapCooldown: 4,
+        heroShield,
+        overdrive,
         energy,
-        verses,
-        combo,
-        hp: partyHp,
-        bossHp,
         bossShield,
-        crownUsed,
-        shieldsShatteredCount: shieldsShattered,
-        crownsUsedCount: crownsCount,
-        missions: updatedMissions,
-        achievements: updatedAch,
-        phantasmRevealed: prev.phantasmRevealed || revealsPhantasm,
-        stunned: isStunnedByThunder,
-        paralyzed: paralyzeTurns,
-        ccCleanse: cleansesCc || prev.ccCleanse,
-        tankTurns,
-        stealthTurns,
-        teamShield,
-        armorTurns,
-        radiantTurns,
-        log,
+        bossHp,
+        bossPoise,
+        bossStaggered,
+        bossBurnTurns,
+        bossWeakpoint,
+        log: `✨ FELLOWSHIP TAG-IN: ${heroMeta.shortName} takes command! ${assistSummary}`,
       };
     });
 
-    setSelectedCardId(null);
+    showToast(`✨ TAG-IN: ${heroMeta.shortName.toUpperCase()}!`, `Active Leader swapped + Arrival Assist triggered!`);
   };
 
-  // DEFEND ACTION
+  // DEFEND ACTION (+2⚡, +80 HP, +120 Aegis Shield + sam1/thorn_bastion, +15% Overdrive)
   const handleDefend = () => {
-    if (battlePhaseRef.current !== 'ready') return;
-    battlePhaseRef.current = 'resolution';
+    if (isAttackAnimating || isDodging || relicChoices) return;
     soundEngine.shield();
-    triggerHeroAnimation('dodge', '🛡️ DEFEND POISE!', 550);
+    const sam1Lvl = (state.upgrades || {})['sam1'] || 0;
+    const thornBastionLvl = (state.upgrades || {})['thorn_bastion'] || 0;
+    const defendAegis = 120 + sam1Lvl * 40 + thornBastionLvl * 60;
+    triggerHeroAnimation('dodge', `🛡️ +2⚡ · +${defendAegis}🛡️`, 650);
     if (state.paralyzed && state.paralyzed > 0) {
       setState(prev => ({
         ...prev,
         energy: Math.min(prev.maxEnergy, prev.energy + 2),
         hp: Math.min(prev.maxHp, prev.hp + 80),
+        heroShield: (prev.heroShield || 0) + defendAegis,
+        overdrive: Math.min(100, (prev.overdrive || 0) + 15),
         paralyzed: Math.max(0, (prev.paralyzed || 1) - 1),
-        log: '🛡️ DEFEND POISE: +2 Energy & +80 HP restored! Boss remains paralyzed — attack skipped!',
+        log: `🛡️ DEFEND POISE: +2⚡, +80 HP & +${defendAegis} Aegis! Boss paralyzed — free turn!`,
       }));
       return;
     }
@@ -1313,91 +3099,223 @@ export default function App() {
       ...prev,
       energy: Math.min(prev.maxEnergy, prev.energy + 2),
       hp: Math.min(prev.maxHp, prev.hp + 80),
-      log: '🛡️ DEFEND POISE: +2 Energy & +80 HP restored! Readying dodge reflex.',
+      heroShield: (prev.heroShield || 0) + defendAegis,
+      overdrive: Math.min(100, (prev.overdrive || 0) + 15),
+      log: prev.autoGuard
+        ? `🛡️ DEFEND POISE: +2⚡, +80 HP & +${defendAegis} Aegis! Auto-Guard braced.`
+        : `🛡️ DEFEND POISE: +2⚡, +80 HP & +${defendAegis} Aegis! Ready your Shield Parry.`,
     }));
 
-    battlePhaseRef.current = 'enemy-delay';
-    const epoch = battleEpochRef.current;
-    setTimeout(() => {
-      if (epoch !== battleEpochRef.current || battlePhaseRef.current !== 'enemy-delay') return;
-      const boss = CHAPTER_BOSSES[state.chapter] || CHAPTER_BOSSES[1];
-      const intent = getEnemyIntent(boss, state.turn, true);
-      const incoming = Math.max(1, intent.damage + Math.floor(Math.random() * 10) - 5);
-      setPendingEnemyDamage(incoming);
-      setState(current => ({ ...current, enemyIntent: intent.label, enemyIntentDamage: incoming }));
-      battlePhaseRef.current = 'dodge';
-      setIsDodging(true);
-    }, 600);
+    triggerBossCounterTurn(
+      currentBossIntent.damage,
+      currentBossIntent.shieldRegen || 0,
+      Boolean(state.autoGuard),
+      0.7
+    );
   };
 
-  // DODGE RESOLUTION
-  const handleDodgeComplete = (result: 'PERFECT' | 'GOOD' | 'MISS', finalDamage: number, energyBonus: number) => {
-    if (battlePhaseRef.current !== 'dodge') return;
-    battlePhaseRef.current = 'resolution';
+  // SHIELD PARRY / AUTO-GUARD RESOLUTION (Aegis Absorption, Holy Fire Burn, Boss Shield Siphon, Counter-Spark)
+  const handleDodgeComplete = (
+    result: 'PERFECT' | 'GOOD' | 'MISS',
+    finalDamage: number,
+    energyBonus: number,
+    overrideShieldRegen?: number
+  ) => {
     setIsDodging(false);
     triggerScreenShake();
+    const shieldRegenAmount = overrideShieldRegen ?? pendingShieldRegen;
+    setPendingShieldRegen(0);
+
+    const strikeId = Date.now();
+    setEnemyStrikeFx({ id: strikeId, outcome: result, damage: finalDamage });
+    setTimeout(() => {
+      setEnemyStrikeFx((curr) => (curr?.id === strikeId ? null : curr));
+    }, 540);
 
     if (result === 'PERFECT') {
-      triggerHeroAnimation('dodge', '✨ PERFECT DODGE! +1⚡', 550);
-      triggerBossAnimation('attack', 'MISS!', 450);
+      const counterSparkPreview = 120 + ((state.upgrades || {})['parry_counter'] || 0) * 80;
+      triggerHeroAnimation('dodge', '✨ PERFECT PARRY! +1⚡', 650);
+      triggerBossAnimation('damage', `⚡ -${counterSparkPreview} COUNTER!`, 600);
     } else if (result === 'GOOD') {
-      triggerHeroAnimation('damage', `-${finalDamage} HP`, 500);
-      triggerBossAnimation('attack', 'GLANCED!', 450);
+      triggerHeroAnimation('dodge', `🛡️ GUARD -${finalDamage}`, 550);
+      triggerBossAnimation('attack', 'BLOCKED!', 500);
     } else {
-      triggerHeroAnimation('damage', `💥 -${finalDamage} HP`, 600);
-      triggerBossAnimation('attack', 'DIRECT HIT!', 500);
+      triggerHeroAnimation('damage', `-${finalDamage} HP`, 600);
+      triggerBossAnimation('attack', 'GRAZED!', 500);
     }
 
     setState(prev => {
-      let finalTakenDamage = finalDamage;
-      let remainingTeamShield = prev.teamShield || 0;
-      let remainingArmorTurns = prev.armorTurns || 0;
-      const remainingRadiantTurns = Math.max(0, (prev.radiantTurns || 0) - 1);
+      const activeUpgrades = prev.upgrades || {};
+      const activeRelics = prev.activeRelics || [];
+      const leadHero: HeroLeadId = prev.activeHeroId || 'samantha';
+      const omegaEnergyLvl = activeUpgrades['omega_energy'] || 0;
+      const omegaBlessingLvl = activeUpgrades['omega_blessing'] || 0;
+      const beastie2Lvl = activeUpgrades['beastie2'] || 0;
+      const parryCounterLvl = activeUpgrades['parry_counter'] || 0;
+      const relicScale = 1 + omegaBlessingLvl * 0.15;
+
+      const activeStance: TacticalStance = prev.tacticalStance || 'ASSAULT';
+      const stanceConfig = TACTICAL_STANCES[activeStance];
+      const stanceMasteryLvl = activeUpgrades['stance_mastery'] || 0;
+      const effectiveDmgTakenMult =
+        activeStance === 'AEGIS'
+          ? Math.max(0.5, stanceConfig.dmgTakenMult - stanceMasteryLvl * 0.06)
+          : stanceConfig.dmgTakenMult;
+      let finalTakenDamage = Math.round(finalDamage * effectiveDmgTakenMult);
       let remainingStealthTurns = prev.stealthTurns || 0;
       let remainingTankTurns = prev.tankTurns || 0;
-      let defenseMsg = '';
-
-      if (finalTakenDamage > 0 && remainingTeamShield > 0) {
-        const barrierAbsorbed = Math.min(remainingTeamShield, finalTakenDamage);
-        remainingTeamShield -= barrierAbsorbed;
-        finalTakenDamage -= barrierAbsorbed;
-        defenseMsg += ` (Crowned barrier absorbed ${barrierAbsorbed} DMG!)`;
-      }
-
-      if (finalTakenDamage > 0 && remainingArmorTurns > 0) {
-        const beforeArmor = finalTakenDamage;
-        finalTakenDamage = Math.round(finalTakenDamage * 0.7);
-        remainingArmorTurns = Math.max(0, remainingArmorTurns - 1);
-        defenseMsg += ` (Aegis armor reduced ${beforeArmor - finalTakenDamage} DMG!)`;
-      }
+      let heroShield = prev.heroShield || 0;
+      let defenseMsg =
+        effectiveDmgTakenMult < 1
+          ? ` (Aegis Stance -${Math.round((1 - effectiveDmgTakenMult) * 100)}%!)`
+          : '';
 
       if (finalTakenDamage > 0 && remainingStealthTurns > 0) {
         finalTakenDamage = 0;
         remainingStealthTurns = Math.max(0, remainingStealthTurns - 1);
-        defenseMsg = ' (Phantasm STEALTH completely evaded all incoming damage!)';
+        defenseMsg = ' (STEALTH evaded all damage!)';
       } else if (finalTakenDamage > 0 && remainingTankTurns > 0) {
         finalTakenDamage = Math.round(finalTakenDamage * 0.5);
         remainingTankTurns = Math.max(0, remainingTankTurns - 1);
-        defenseMsg = ` (Overlord absorbed 50% damage! ${remainingTankTurns > 0 ? '1 turn remaining' : 'Tank expired'})`;
+        defenseMsg = ' (Tank absorbed 50%!)';
       }
 
-      const newHp = Math.max(0, prev.hp - finalTakenDamage);
-      const newEnergy = Math.min(prev.maxEnergy, prev.energy + energyBonus + 1);
+      // Hero Aegis Shield absorbs incoming damage BEFORE HP!
+      if (finalTakenDamage > 0 && heroShield > 0) {
+        const absorbedByAegis = Math.min(heroShield, finalTakenDamage);
+        heroShield -= absorbedByAegis;
+        finalTakenDamage -= absorbedByAegis;
+        defenseMsg += ` (Aegis absorbed ${absorbedByAegis}!)`;
+      }
+
+      // Aegis of Antioch Relic grants +100 Aegis on Parry or Guard
+      if (activeRelics.includes('aegis_antioch') && (result === 'PERFECT' || result === 'GOOD')) {
+        heroShield += Math.round(100 * relicScale);
+      }
+
+      let newHp = Math.max(0, prev.hp - finalTakenDamage);
+      let cornerstoneUsed = Boolean(prev.cornerstoneUsed);
+      let cornerstoneTriggered = false;
+
+      // Cornerstone Seal Relic: Survive lethal blow once per battle with 30% HP + 300 Aegis!
+      if (newHp <= 0 && activeRelics.includes('cornerstone_seal') && !cornerstoneUsed) {
+        cornerstoneUsed = true;
+        cornerstoneTriggered = true;
+        newHp = Math.round(prev.maxHp * 0.3);
+        heroShield += Math.round(300 * relicScale);
+        soundEngine.crown();
+        showToast('🪨 CORNERSTONE SEAL!', 'Survived lethal blow · +30% HP & +300 Aegis Shield!');
+      }
+
       const newTurn = prev.turn + 1;
+      const dodgeFieldResonance = getArenaFieldResonance(
+        prev.chapter,
+        Boolean(prev.gauntletActive),
+        prev.gauntletWave || 1,
+        (prev.bossPhase || 1) === 2
+      );
+      const covenantReactorBonus =
+        (omegaEnergyLvl >= 3 || dodgeFieldResonance.bonusEnergyEvery3Turns) && newTurn % 3 === 0 ? 1 : 0;
+      const newEnergy = Math.min(prev.maxEnergy, prev.energy + energyBonus + 1 + covenantReactorBonus);
       const perfectCount = prev.perfectDodgesCount + (result === 'PERFECT' ? 1 : 0);
-      const newCombo = result === 'MISS' ? 0 : prev.combo;
+      if (result === 'PERFECT') {
+        setBattleParries((curr) => curr + 1);
+      }
+      const newCombo = result === 'MISS' ? Math.max(0, prev.combo - 1) : prev.combo;
+
+      // Counter-Spark (boosted by parry_counter + Cataclysm Interrupt +180 DMG) & Poise Drain on Perfect Parry!
+      const isCataclysmTurn = (prev.bossPhase || 1) === 2 && (prev.turn || 1) % 3 === 2;
+      const cataclysmInterruptBonus = result === 'PERFECT' && isCataclysmTurn ? 180 : 0;
+      const counterSparkDmg =
+        result === 'PERFECT' ? 120 + parryCounterLvl * 80 + cataclysmInterruptBonus : 0;
+      if (counterSparkDmg > 0) {
+        setBattleDamageDealt((curr) => curr + counterSparkDmg);
+      }
+
+      const bossMaxPoise = prev.bossMaxPoise || computeBossMaxPoise(prev.chapter, prev.battleDifficulty || 'STANDARD');
+      let nextBossPoise = typeof prev.bossPoise === 'number' ? prev.bossPoise : bossMaxPoise;
+      let nextBossStaggered = false;
+      let parryGuardBreak = false;
+      if (result === 'PERFECT') {
+        nextBossPoise = Math.max(0, nextBossPoise - (cataclysmInterruptBonus > 0 ? 45 : 30));
+        if (nextBossPoise <= 0) {
+          parryGuardBreak = true;
+          nextBossPoise = bossMaxPoise;
+          nextBossStaggered = true;
+          soundEngine.guardBreak();
+          setBattleGuardBreaks((c) => c + 1);
+          showToast('💥 PARRY GUARD BREAK!', 'Boss Staggered! Your next Scripture deals 1.45× DMG!');
+        }
+        appendReplayEvent({
+          turn: prev.turn || 1,
+          kind: 'parry',
+          title: cataclysmInterruptBonus > 0 ? 'Cataclysm Interrupt Parry!' : 'Perfect Shield Parry',
+          detail: `0 DMG taken · +1 Energy · +30% Overdrive · -${cataclysmInterruptBonus > 0 ? 45 : 30} Boss Poise`,
+          damage: counterSparkDmg,
+        });
+      }
+      // Radiant Thorn Reflect Counter (Bastion of Zion + Zion Thorn Capacitor upgrade)
+      const thornBastionLvl = activeUpgrades['thorn_bastion'] || 0;
+      let thornReflectTurns = prev.thornReflectTurns || 0;
+      let thornReflectDmg = 0;
+      if (thornReflectTurns > 0) {
+        const reflectRatio = 0.45 + thornBastionLvl * 0.15;
+        thornReflectDmg = Math.round(Math.max(120, finalDamage) * reflectRatio);
+        thornReflectTurns -= 1;
+        setBattleDamageDealt((curr) => curr + thornReflectDmg);
+      }
+
+      let bossBurnTurns = prev.bossBurnTurns || 0;
+      let burnTickDmg = 0;
+      if (bossBurnTurns > 0) {
+        const pillarMult = activeRelics.includes('pillar_of_fire') ? 1 + 0.6 * relicScale : 1.0;
+        const silasBurnMult = leadHero === 'silas' ? 1.15 : 1.0;
+        burnTickDmg = Math.round((120 + beastie2Lvl * 40) * pillarMult * silasBurnMult);
+        bossBurnTurns -= 1;
+      }
+      const newBossHp = Math.max(1, prev.bossHp - counterSparkDmg - burnTickDmg - thornReflectDmg);
+
+      // Boss SHADOW_SIPHON Shield Regeneration
+      const newBossShield = shieldRegenAmount > 0
+        ? Math.min(prev.bossMaxShield, prev.bossShield + shieldRegenAmount)
+        : prev.bossShield;
+
+      const nextOverdrive = Math.min(
+        100,
+        (prev.overdrive || 0) + (result === 'PERFECT' ? 30 : result === 'GOOD' ? 12 : 8) + (parryGuardBreak ? 15 : 0)
+      );
+      const nextRallyCooldown = Math.max(0, (prev.rallyCooldown || 0) - 1);
+      const nextFocusCooldown = Math.max(0, (prev.tacticalFocusCooldown || 0) - 1);
 
       let log = '';
-      if (result === 'PERFECT') {
-        log = `✨ PERFECT DODGE! Zero damage taken, +1⚡ Energy, and COMBO x${prev.combo} preserved!`;
+      if (cornerstoneTriggered) {
+        log = `🪨 CORNERSTONE SEAL ACTIVATED! Survived lethal strike with ${newHp} HP & ${heroShield} Aegis!`;
+      } else if (result === 'PERFECT') {
+        log = cataclysmInterruptBonus > 0
+          ? `💥 CATACLYSM INTERRUPTED! 0 DMG, +1⚡, -${counterSparkDmg} Counter-Break DMG & -45 Poise!`
+          : `✨ PERFECT PARRY! 0 DMG, +1⚡, +30% OD, -${counterSparkDmg} Counter & -30 Boss Poise!`;
       } else if (result === 'GOOD') {
-        log = `🛡️ GOOD DODGE! Glanced blow for -${finalTakenDamage} DMG!${defenseMsg} Combo x${prev.combo} held.`;
+        log = `🛡️ SHIELD GUARD! Blocked (-${finalTakenDamage} HP).${defenseMsg} Combo held!`;
       } else {
         soundEngine.hurt();
-        log = `💥 MISS! Boss hit for -${finalTakenDamage} DMG!${defenseMsg}${prev.combo > 1 ? ` (Combo x${prev.combo} broken!)` : ''}`;
+        log = `⚡ GRAZED (-${finalTakenDamage} HP).${defenseMsg}`;
+      }
+      if (thornReflectDmg > 0) {
+        log += ` 🌿 Zion Thorn Reflect returned -${thornReflectDmg} Holy DMG!`;
+      }
+      if (parryGuardBreak) {
+        log += ` 💥 PARRY GUARD BREAK — Next strike deals 1.45× DMG!`;
+      }
+      if (burnTickDmg > 0) {
+        log += ` 🔥 Holy Fire Burn deals -${burnTickDmg} DMG!`;
+      }
+      if (shieldRegenAmount > 0) {
+        log += ` 🌑 Boss restored +${shieldRegenAmount} Gloom Shield!`;
+      }
+      if (covenantReactorBonus > 0) {
+        log += ` ⚡ Covenant Reactor +1⚡!`;
       }
 
-      // Mission update
       const updatedMissions = prev.missions.map(m => {
         if (m.id === 'm3' && result === 'PERFECT') {
           return { ...m, current: 1, completed: true };
@@ -1405,50 +3323,93 @@ export default function App() {
         return m;
       });
 
-      // Achievement check
       const updatedAch = prev.achievements.map(a => {
         if (a.id === 'a3' && perfectCount >= 5) return { ...a, unlocked: true };
         return a;
       });
 
       if (newHp <= 0) {
-        log = '💀 The Fellowship sustained critical damage. Pray for strength and try again!';
+        soundEngine.defeat();
+        const bossDef = CHAPTER_BOSSES[prev.chapter] || CHAPTER_BOSSES[1];
+        const remainingPct = Math.max(1, Math.round((newBossHp / Math.max(1, prev.bossMax)) * 100));
+        const totalUpgrades = Object.values(activeUpgrades).reduce((s, v) => s + (v || 0), 0);
+        const tacticalTip =
+          battleSynergies === 0
+            ? 'Chain glowing Scripture Synergy pairs (marked CHAIN) to shred Boss Poise and trigger Guard Breaks (+1⚡ & 1.45× DMG).'
+            : battleParries === 0 && !prev.autoGuard
+            ? 'Time SHIELD PARRY inside the golden center zone for 0 DMG, +1⚡ Energy, and -30 Boss Poise — or toggle Auto-Guard for pure turn-based play.'
+            : totalUpgrades < 2
+            ? 'Visit the Fellowship Forge to spend your Faith Fragments on HP, Aegis Shield, and Scripture Damage upgrades.'
+            : 'Use Defend (+2⚡ & Aegis) before Heavy Gloom Slam or Cataclysm Surge turns to build Overdrive safely.';
+
+        setBattleDefeat({
+          bossName: prev.activeGhostName ? `Ghost ${prev.activeGhostName}` : bossDef.name,
+          bossHpRemainingPct: remainingPct,
+          totalDamage: battleDamageDealt,
+          peakCombo: prev.highestCombo || prev.combo,
+          synergies: battleSynergies,
+          parries: battleParries,
+          guardBreaks: battleGuardBreaks,
+          tip: tacticalTip,
+        });
+
         return {
           ...prev,
-          hp: prev.maxHp,
-          bossHp: prev.bossMax,
-          bossShield: prev.bossMaxShield,
-          energy: 3,
-          combo: 0,
-          turn: 1,
-          tankTurns: 0,
-          stealthTurns: 0,
-          teamShield: 0,
-          armorTurns: 0,
-          radiantTurns: 0,
-          log,
+          hp: 0,
+          heroShield: 0,
+          bossHp: newBossHp,
+          bossShield: newBossShield,
+          log: '🙏 Fallen in battle — Rise Renewed by Grace for an immediate Rematch or Upgrade at the Forge!',
         };
       }
 
       return {
         ...prev,
         hp: newHp,
+        heroShield,
+        cornerstoneUsed,
+        bossHp: newBossHp,
+        bossShield: newBossShield,
+        bossPoise: nextBossPoise,
+        bossMaxPoise,
+        thornReflectTurns,
+        tacticalFocusCooldown: nextFocusCooldown,
+        tagSwapCooldown: Math.max(0, (prev.tagSwapCooldown || 0) - 1),
+        extraActions: 0,
+        guardBreaksCount: (prev.guardBreaksCount || 0) + (parryGuardBreak ? 1 : 0),
+        bossBurnTurns,
+        bossStaggered: nextBossStaggered,
+        rallyCooldown: nextRallyCooldown,
         energy: newEnergy,
+        overdrive: nextOverdrive,
         turn: newTurn,
         combo: newCombo,
         tankTurns: remainingTankTurns,
         stealthTurns: remainingStealthTurns,
-        teamShield: remainingTeamShield,
-        armorTurns: remainingArmorTurns,
-        radiantTurns: remainingRadiantTurns,
         perfectDodgesCount: perfectCount,
         missions: updatedMissions,
         achievements: updatedAch,
         log: `${log} (Turn ${newTurn})`,
       };
     });
-    battlePhaseRef.current = 'ready';
   };
+
+  const handleRematchCurrentBattle = () => {
+    setBattleDefeat(null);
+    if (state.activeGhostName) {
+      const matchedGhost = ghostChallengers.find((g) => g.playerHandle === state.activeGhostName);
+      if (matchedGhost) {
+        startGhostBattle(matchedGhost);
+        return;
+      }
+    }
+    if (state.gauntletActive) {
+      startGauntlet(state.gauntletWave || 1, state.activeRelics || []);
+      return;
+    }
+    startBattle(state.chapter || 1);
+  };
+
   // PRAY FOR PREY
   const handlePray = () => {
     soundEngine.pray();
@@ -1491,51 +3452,164 @@ export default function App() {
     }));
   };
 
-  // v10.6 PLAY BILLING HOOK
-  const handleBuyBilling = (product: 'starter_crown_bundle' | 'fragments_1000' | 'light_pass', price: number) => {
-    soundEngine.victory();
-    triggerHaptic(35);
-    const nativeBridge = (window as unknown as { ChristFireBilling?: { purchase?: (sku: string) => boolean } }).ChristFireBilling;
+  // PLAY BILLING v7 (NATIVE ANDROID ONLY) OR IN-GAME FAITH FRAGMENT BOONS (WEB)
+  const handleBuyBilling = (product: StoreSkuItem['sku'], price: number) => {
+    const skuDef = STORE_SKU_CATALOG.find((s) => s.sku === product);
+    const nativeBridge = (
+      window as unknown as { ChristFireBilling?: { purchase?: (sku: string) => boolean } }
+    ).ChristFireBilling;
+
     if (nativeBridge && typeof nativeBridge.purchase === 'function') {
-      nativeBridge.purchase(product);
+      const ok = nativeBridge.purchase(skuDef?.googlePlayProductId || product);
+      if (!ok) {
+        soundEngine.hurt();
+        setBillingMsg('Purchase cancelled or pending Google Play confirmation.');
+        return;
+      }
+      soundEngine.victory();
+      triggerHaptic(35);
+      verifyPlayBillingPurchase(
+        state.playerId || 'CF-OMEGA',
+        skuDef?.googlePlayProductId || product,
+        `play_tok_${Date.now()}`
+      ).catch(() => {});
+
+      const granted = skuDef?.fragmentsGranted || 1000;
+      if (product === 'light_pass') {
+        setState((prev) => ({
+          ...prev,
+          fragments: prev.fragments + granted,
+          lightPassActive: true,
+          graceShieldCharges: Math.max(prev.graceShieldCharges || 0, 1) + 1,
+          log: `👑 Light Pass Activated! +50% Fragments, +1 Streak Grace Shield & +${granted} 💎!`,
+        }));
+        setBillingMsg(`👑 Light Pass Active: +50% Fragments, +1 Streak Grace Shield & +${granted} 💎.`);
+        showToast('👑 LIGHT PASS ACTIVE!', '+50% Boost + Grace Shield Unlocked');
+      } else if (product === 'starter_crown_bundle') {
+        setState((prev) => ({
+          ...prev,
+          fragments: prev.fragments + granted,
+          starterCrownUnlocked: true,
+          log: `👑 Starter Crown Pack Unlocked! +${granted.toLocaleString()} 💎 Fragments!`,
+        }));
+        setBillingMsg(`👑 Starter Crown Pack Unlocked: +${granted.toLocaleString()} 💎!`);
+        showToast('👑 STARTER CROWN PACK!', `+${granted.toLocaleString()} Faith Fragments Added`);
+      } else {
+        setState((prev) => ({
+          ...prev,
+          fragments: prev.fragments + granted,
+          log: `💎 ${skuDef?.title || 'Fragment Vault'} Unlocked! +${granted.toLocaleString()} Faith Fragments!`,
+        }));
+        setBillingMsg(`✅ ${skuDef?.title || 'Bundle'} Unlocked: +${granted.toLocaleString()} 💎 added.`);
+        showToast('💎 FRAGMENT VAULT!', `+${granted.toLocaleString()} Faith Fragments Added`);
+      }
+      return;
     }
 
-    if (product === 'fragments_1000') {
-      setState(prev => ({ ...prev, fragments: prev.fragments + 1000, log: '💎 Play Billing: +1,000 Fragments added!' }));
-      setBillingMsg(`🧪 Local purchase demo (${product} • $${price.toFixed(2)}): +1,000 Fragments added. Native Play Billing is not connected in this build.`);
+    // Web / Standalone mode: strictly redeem using earned Faith Fragments (no simulated real-money charges)
+    const fragmentCost = Math.round(price);
+    if (state.fragments < fragmentCost) {
+      soundEngine.hurt();
+      setBillingMsg(`Need ${fragmentCost.toLocaleString()} 💎 earned Faith Fragments to unlock this boon.`);
+      return;
+    }
+
+    soundEngine.victory();
+    triggerHaptic(30);
+    if (product === 'light_pass') {
+      if (state.lightPassActive) {
+        setBillingMsg('👑 Light Pass Blessing is already active on your profile.');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        fragments: prev.fragments - fragmentCost,
+        lightPassActive: true,
+        graceShieldCharges: Math.max(prev.graceShieldCharges || 0, 1) + 1,
+        log: `👑 Light Pass Blessing unlocked with ${fragmentCost} 💎! +50% Victory Fragments & +1 Grace Shield.`,
+      }));
+      setBillingMsg(`👑 Light Pass Blessing unlocked (${fragmentCost} 💎): +50% Victory Fragments & +1 Grace Shield!`);
+      showToast('👑 LIGHT PASS BLESSING!', '+50% Fragments & +1 Grace Shield');
     } else if (product === 'starter_crown_bundle') {
-      setState(prev => ({ ...prev, fragments: prev.fragments + 500, starterCrownUnlocked: true, log: '👑 Starter Crown Bundle unlocked! +500 Fragments!' }));
-      setBillingMsg(`🧪 Local purchase demo (${product} • $${price.toFixed(2)}): +500 Fragments + Crown perk added. Native Play Billing is not connected in this build.`);
-    } else {
-      setState(prev => ({ ...prev, fragments: prev.fragments + 250, lightPassActive: true, log: '🎫 Light Pass activated! +250 Fragments bonus!' }));
-      setBillingMsg(`🧪 Local purchase demo (${product} • $${price.toFixed(2)}/mo): Light Pass + 250 Fragments added. Native Play Billing is not connected in this build.`);
+      setState((prev) => ({
+        ...prev,
+        fragments: prev.fragments - fragmentCost,
+        starterCrownUnlocked: true,
+        graceShieldCharges: (prev.graceShieldCharges || 0) + 1,
+        log: `👑 Crown Sentinel Perk unlocked with ${fragmentCost} 💎! +1 Grace Shield granted.`,
+      }));
+      setBillingMsg(`👑 Crown Sentinel Perk unlocked (${fragmentCost} 💎) & +1 Streak Grace Shield added!`);
+      showToast('👑 CROWN SENTINEL PERK!', 'Crown Perk & +1 Grace Shield Active');
     }
   };
 
-  // v10.6 REWARDED AD (30s Cooldown)
-  const handleWatchAd = () => {
+  // SANCTUARY SCRIPTURE REFLECTION BONUS (OR LIVE REWARDED VIDEO WHEN MOBILE AD SDK IS ATTACHED)
+  const grantMediatedAdReward = (rewardFragments: number, providerLabel: string, isVictoryDoubler?: boolean) => {
+    const now = Date.now();
+    soundEngine.powerUp();
+    triggerHaptic(25);
+    if (isVictoryDoubler) {
+      setVictoryDoubled(true);
+    }
+    const cleanLabel =
+      providerLabel === 'Sandbox Test Fill' ? 'Sanctuary Scripture Reflection' : providerLabel;
+    setState((prev) => ({
+      ...prev,
+      fragments: prev.fragments + rewardFragments,
+      lastAdAt: isVictoryDoubler ? prev.lastAdAt : now,
+      log: `✨ ${cleanLabel} completed! +${rewardFragments.toLocaleString()} 💎 Faith Fragments awarded!`,
+    }));
+    setAdMsg(`✨ ${cleanLabel} complete! +${rewardFragments.toLocaleString()} 💎 Faith Fragments awarded!`);
+    showToast(
+      isVictoryDoubler ? '✨ 2× VICTORY BONUS!' : '✨ REFLECTION BONUS!',
+      `+${rewardFragments.toLocaleString()} 💎`
+    );
+  };
+
+  const handleWatchAd = async () => {
     const now = Date.now();
     const elapsed = Math.floor((now - (state.lastAdAt || 0)) / 1000);
     if (elapsed < 30) {
       const rem = 30 - elapsed;
       soundEngine.hurt();
-      setAdMsg(`⏳ Demo reward cooldown — wait ${rem}s before trying again.`);
+      setAdMsg(`⏳ Reflection cooldown — wait ${rem}s before claiming again.`);
       return;
     }
-    const adBridge = (window as unknown as { ChristFireAds?: { showRewardedAd?: () => void } }).ChristFireAds;
-    if (adBridge && typeof adBridge.showRewardedAd === 'function') {
-      adBridge.showRewardedAd();
+
+    const res = await adMediation.requestRewardedAd('rewarded_fragments');
+    const honestProvider =
+      res.providerUsed === 'Sandbox Test Fill' ? 'Sanctuary Scripture Reflection' : res.providerUsed;
+    if (res.completed) {
+      grantMediatedAdReward(150, honestProvider, false);
+    } else if (res.requiresModalFallback) {
+      setActiveAdModal({
+        providerLabel: honestProvider,
+        placement: 'rewarded_fragments',
+        rewardLabel: '+150 💎 Faith Fragments',
+        rewardFragments: 150,
+        isVictoryDoubler: false,
+      });
     }
-    soundEngine.powerUp();
-    triggerHaptic(25);
-    const nextFrags = state.fragments + 50;
-    setState(prev => ({
-      ...prev,
-      fragments: prev.fragments + 50,
-      lastAdAt: now,
-      log: `🧪 Local demo reward granted! +50 💎 Fragments! Total: ${nextFrags}`,
-    }));
-    setAdMsg(`🧪 Local demo reward granted! +50 💎 Fragments. Native rewarded ads are not connected in this build.`);
+  };
+
+  // VICTORY SCREEN 2× REWARD BONUS (Opt-in Reflection or Connected Rewarded Video)
+  const handleWatchVictoryDoubleAd = async () => {
+    if (victoryDoubled) return;
+    const bonusAmount = Math.max(250, lastVictoryFragments);
+    const res = await adMediation.requestRewardedAd('rewarded_double_victory');
+    const honestProvider =
+      res.providerUsed === 'Sandbox Test Fill' ? 'Sanctuary Scripture Reflection' : res.providerUsed;
+    if (res.completed) {
+      grantMediatedAdReward(bonusAmount, honestProvider, true);
+    } else if (res.requiresModalFallback) {
+      setActiveAdModal({
+        providerLabel: honestProvider,
+        placement: 'rewarded_double_victory',
+        rewardLabel: `+${bonusAmount.toLocaleString()} 💎 (2× Victory Bonus)`,
+        rewardFragments: bonusAmount,
+        isVictoryDoubler: true,
+      });
+    }
   };
 
   // v10.6 BOSS RUSH (Beat 3 Bosses -> +500 + Gold Pack)
@@ -1571,10 +3645,16 @@ export default function App() {
     }));
   };
 
-  // v10.6 DAILY LOGIN & TUTORIAL
+  // v10.6 DAILY LOGIN WITH STREAK GRACE SHIELD PROTECTION
   const handleClaimDailyTab = () => {
     const today = new Date().toISOString().split('T')[0];
-    if (state.lastClaimDate === today) {
+    const evalStreak = evaluateDailyStreakWithGraceShield(
+      state.lastClaimDate,
+      state.dailyStreak,
+      state.graceShieldCharges ?? 1,
+      today
+    );
+    if (evalStreak.alreadyClaimed) {
       setDailyMessage('✅ Already claimed today! Come back tomorrow to continue your streak.');
       return;
     }
@@ -1585,15 +3665,20 @@ export default function App() {
     soundEngine.crown();
     triggerHaptic(30);
 
+    if (evalStreak.graceShieldUsed) {
+      showToast('🛡️ STREAK GRACE SHIELD ACTIVATED!', `Missed day forgiven — Streak preserved at ${evalStreak.nextStreak} days!`);
+    }
+
     setState(prev => ({
       ...prev,
       fragments: prev.fragments + reward,
-      dailyStreak: prev.dailyStreak + 1,
+      dailyStreak: evalStreak.nextStreak,
       dailyStreakDay: nextDay,
+      graceShieldCharges: evalStreak.remainingGraceShields,
       lastClaimDate: today,
-      log: `📅 Day ${currentDay} Daily claimed! +${reward} 💎 Fragments! Streak: ${prev.dailyStreak + 1} days.`,
+      log: `📅 Day ${currentDay} Daily claimed! +${reward} 💎 Fragments! Streak: ${evalStreak.nextStreak} days.${evalStreak.graceShieldUsed ? ' (Grace Shield saved streak!)' : ''}`,
     }));
-    setDailyMessage(`✅ Day ${currentDay} claimed! +${reward} 💎 Fragments! Streak: ${state.dailyStreak + 1} days.`);
+    setDailyMessage(`✅ Day ${currentDay} claimed! +${reward} 💎 Fragments! Streak: ${evalStreak.nextStreak} days.${evalStreak.graceShieldUsed ? ' 🛡️ Grace Shield preserved your streak!' : ''}`);
   };
 
   const handleFinishTutorial = () => {
@@ -1612,22 +3697,6 @@ export default function App() {
     setTutorialMessage('✅ Tutorial Done! +100 💎 Fragments added! You know Battle, Covenant Packs, and Pray For Prey.');
   };
 
-  // v10.6 DEX-ONLY DEV MODE TOGGLE
-  const handleToggleDevMode = () => {
-    soundEngine.click();
-    triggerHaptic(15);
-    const devScreens: ScreenType[] = ['oracle', 'workflow', 'aab', 'aabtest', 'aabguide'];
-    setState(prev => {
-      const nextDev = !prev.devMode;
-      const shouldLeaveDevTab = !nextDev && devScreens.includes(prev.screen);
-      return {
-        ...prev,
-        devMode: nextDev,
-        screen: shouldLeaveDevTab ? 'home' : prev.screen,
-      };
-    });
-  };
-
   const handleToggleHaptics = () => {
     soundEngine.click();
     setState(prev => {
@@ -1639,22 +3708,33 @@ export default function App() {
     });
   };
 
-  // DAILY STREAK CLAIM (Modal compatibility)
+  // DAILY STREAK CLAIM (Modal compatibility + Grace Shield Protection)
   const handleClaimStreak = (day: number, fragments: number, isCrown?: boolean) => {
     const today = new Date().toISOString().split('T')[0];
     setState(prev => {
-      const nextStreak = prev.dailyStreak + 1;
+      const evalStreak = evaluateDailyStreakWithGraceShield(
+        prev.lastClaimDate,
+        prev.dailyStreak,
+        prev.graceShieldCharges ?? 1,
+        today
+      );
+      if (evalStreak.alreadyClaimed) return prev;
+      const nextStreak = evalStreak.nextStreak;
       const nextDay = (prev.dailyStreakDay || 1) >= 7 ? 1 : (prev.dailyStreakDay || 1) + 1;
       const updatedAch = prev.achievements.map(a => {
         if (a.id === 'a4' && nextStreak >= 7) return { ...a, unlocked: true };
         return a;
       });
+      if (evalStreak.graceShieldUsed) {
+        showToast('🛡️ STREAK GRACE SHIELD ACTIVATED!', `Streak preserved at ${nextStreak} days!`);
+      }
 
       return {
         ...prev,
         fragments: prev.fragments + fragments,
         dailyStreak: nextStreak,
         dailyStreakDay: nextDay,
+        graceShieldCharges: evalStreak.remainingGraceShields,
         lastClaimDate: today,
         achievements: updatedAch,
         log: `📅 Day ${day} Streak Claimed! +${fragments} Fragments ${isCrown ? 'and Crown Shard!' : ''}`,
@@ -1699,8 +3779,11 @@ export default function App() {
     }));
   };
 
-  // RESET ALL DATA
+  // RESET ALL DATA (Local + Server Cloud Save/Ghost deletion)
   const handleDeleteAllData = () => {
+    if (state.playerId) {
+      deleteCloudPlayerData(state.playerId).catch(() => {});
+    }
     try {
       localStorage.removeItem(LOCAL_STORAGE_KEY);
       localStorage.removeItem('christfire_tributes_v10');
@@ -1717,259 +3800,333 @@ export default function App() {
     999999999,
     Math.round((state.valuation * state.momentum) + (state.security * 25) + (state.verses * 500))
   );
-  const battleGuideStep = state.bossHp <= 0 ? 4 : state.turn <= 1 && state.verses === 0 ? 1 : selectedCardId ? 3 : 2;
+  const playerRankTitle = getPlayerRankTitle(state.level || 1);
+  const xpNeeded = getXpNeededForLevel(state.level || 1);
+  const xpPercent = Math.min(100, Math.round(((state.xp || 0) / Math.max(1, xpNeeded)) * 100));
 
   return (
-    <div className={`min-h-screen bg-[#05070f] text-slate-100 flex flex-col font-sans transition-all select-none ${
+    <div className={`relative min-h-screen bg-[#050816] text-slate-100 flex flex-col font-sans transition-all select-none ${
       screenShake ? 'shake' : ''
     } ${screenFlash ? 'flash' : ''}`}>
-      {/* Top Cyber Navigation Bar */}
-      <header className="w-full bg-[#080d22]/90 border-b border-amber-500/20 px-3 py-2.5 backdrop-blur-md sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <div 
-            onClick={() => goToScreen('title')}
-            className="flex items-center gap-2.5 cursor-pointer group"
-          >
-            <AppIconBadge 
-              size="xs" 
-              withGlow={true} 
-              onClick={() => setShowArtModal('icon')}
-            />
-            <div>
-              <span className="font-serif font-black tracking-wider text-sm text-amber-300 block leading-tight group-hover:text-amber-200">
-                CHRISTFIRE
-              </span>
-              <span className="text-[9px] font-mono tracking-widest text-cyan-300 block">
-                OMEGA GRAND SCHEME v10.6
-              </span>
-            </div>
-          </div>
+      {/* Ultra 3D Living Sanctuary Backdrop across all non-battle screens (1 WebGL context at a time) */}
+      {state.screen !== 'battle' && <SanctuaryBackdrop3D screen={state.screen} />}
 
-          {/* Quick HUD Metrics & Utility Buttons */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              onClick={() => setShowArtModal('icon')}
-              className="bg-amber-950/60 hover:bg-amber-900/70 border border-amber-400/50 px-2 py-1 rounded-lg text-xs font-mono font-bold text-amber-300 flex items-center gap-1.5 cursor-pointer transition shadow-sm"
-              title="Official Character Art & Icon"
-            >
-              <Crown size={13} className="text-amber-400" />
-              <span className="hidden sm:inline">OFFICIAL ART</span>
-            </button>
-
-            <button
-              onClick={() => setShowDailyStreak(true)}
-              className="bg-amber-950/50 hover:bg-amber-900/60 border border-amber-500/40 px-2 py-1 rounded-lg text-xs font-mono font-bold text-amber-300 flex items-center gap-1 cursor-pointer transition"
-              title="Daily Streak Devotion"
-            >
-              <Flame size={13} className="text-amber-400 animate-pulse" />
-              <span>D{state.dailyStreak}</span>
-            </button>
-
-            <button
-              onClick={() => setShowMissions(true)}
-              className="bg-cyan-950/50 hover:bg-cyan-900/60 border border-cyan-500/40 px-2 py-1 rounded-lg text-xs font-mono font-bold text-cyan-300 flex items-center gap-1 cursor-pointer transition"
-              title="Daily Missions"
-            >
-              <Target size={13} />
-              <span className="hidden sm:inline">MISSIONS</span>
-            </button>
-
-            <button
-              onClick={() => setShowLeaderboard(true)}
-              className="bg-slate-900 hover:bg-slate-800 border border-slate-700 px-2 py-1 rounded-lg text-xs font-mono font-bold text-amber-300 flex items-center gap-1 cursor-pointer transition"
-              title="Hall of Faith Leaderboard"
-            >
-              <Trophy size={13} />
-              <span className="hidden sm:inline">RANK</span>
-            </button>
-
-            <button
-              onClick={() => setShowSoundTest(true)}
-              className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300 transition cursor-pointer"
-              title="Procedural Sound Tester"
-            >
-              <span className="text-xs">🎧</span>
-            </button>
-
-            <button
-              onClick={() => setShowVoiceModal(true)}
-              className="bg-amber-950/60 hover:bg-amber-900/70 border border-amber-500/50 px-2 py-1 rounded-lg text-xs font-mono font-bold text-amber-300 flex items-center gap-1 cursor-pointer transition shadow-sm"
-              title="Voice Narration & Sound Persona Changer"
-            >
-              <Mic size={13} className="text-amber-400" />
-              <span className="hidden sm:inline">VOICE</span>
-            </button>
-
-            <button
-              onClick={toggleSound}
-              className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                state.sound 
-                  ? 'bg-amber-400 text-black border-amber-300 shadow-sm' 
-                  : 'bg-red-950 text-red-300 border-red-500/40'
-              }`}
-              title={state.sound ? "Sound Mute" : "Sound Unmute"}
-            >
-              {state.sound ? <Volume2 size={14} /> : <VolumeX size={14} />}
-            </button>
-
-            <button
-              onClick={() => { setSettingsInitialTab('settings'); setShowSettings(true); }}
-              className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-              title="Settings & Save Backup"
-            >
-              <Settings size={14} />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* User Title Lockup */}
-      <div className="max-w-6xl w-full mx-auto px-3 pt-3 pb-1 text-center">
-        <h1 className="text-2xl sm:text-3xl font-serif font-black text-amber-400 tracking-wider m-0">
-          ✝️ CHRISTFIRE
-        </h1>
-        <h2 className="text-sm sm:text-base font-mono font-bold text-cyan-400 tracking-widest mt-0.5 mb-1">
-          OMEGA GRAND SCHEME - BEASTIE
-        </h2>
-        <p className="text-xs text-slate-400">
-          v10.6 — OFFLINE DEMO • Local Save + JSON Backup • Billing/Ads Not Connected • IN LUMINE VERITAS
-        </p>
-
-        {/* Top Status Pills */}
-        <div className="flex flex-wrap items-center justify-center gap-2 my-2.5">
-          <div className="bg-[#11182E] border border-amber-400/80 rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md">
-            💎 FRAGMENTS: <b className="text-amber-400 font-black">{state.fragments}</b>
-          </div>
-          <div className="bg-[#11182E] border border-amber-400/80 rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md">
-            💰 VAL: <b className="text-amber-400 font-black">{state.valuation}</b>
-          </div>
-          <div className="bg-[#11182E] border border-cyan-400/80 rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md">
-            🛡️ SEC: <span className="text-cyan-400 font-black">{state.security}</span>
-          </div>
-          <div className="bg-[#11182E] border border-emerald-500/80 rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md text-emerald-300">
-            💾 SAVE: <b className={persistenceStatus === 'saved' ? 'text-emerald-400' : persistenceStatus === 'unavailable' ? 'text-red-300' : 'text-amber-300'}>{persistenceStatus === 'saved' ? 'LOCAL ✓ SAVED' : persistenceStatus === 'unavailable' ? 'LOCAL UNAVAILABLE' : persistenceStatus === 'invalid' ? 'INVALID SAVE' : 'LOCAL NEW'}</b>
-          </div>
-          <div className={`bg-[#11182E] border rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md ${state.devMode ? 'border-red-500 text-red-300' : 'border-emerald-400/80 text-emerald-300'}`}>
-            📱 MODE: <b>{state.devMode ? 'DEV' : 'PRODUCTION'}</b>
-          </div>
-          {state.devMode && (
-            <>
-              <button 
-                onClick={() => goToScreen('oracle')}
-                className="bg-[#11182E] border border-red-500/80 hover:bg-red-950/50 rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md text-emerald-300 cursor-pointer transition flex items-center gap-1.5"
-              >
-                <Bot size={13} className="text-emerald-400" />
-                <span>BFF-DEX-AI [DEV]</span>
-              </button>
-              <button 
-                onClick={() => goToScreen('aab')}
-                className="bg-[#11182E] border border-red-500/80 hover:bg-red-950/50 rounded-full px-3.5 py-1.5 font-bold text-xs shadow-md text-emerald-300 cursor-pointer transition flex items-center gap-1.5"
-              >
-                <Smartphone size={13} className="text-emerald-400" />
-                <span>AAB ICON [DEV]</span>
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* Dex-Only Dev Mode Bar */}
-        <div className="max-w-4xl mx-auto mb-3 bg-[#7c2d12]/80 border border-amber-400/80 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2.5 text-xs">
-          <span>
-            <b className="text-amber-300">⚠️ DEX ONLY:</b>{' '}
-            <span className="text-slate-200">
-              Dev Mode hides BFF Console / Workflow / AAB Guide from players.
-            </span>
-          </span>
+      {/* Streamlined 1-Row 3-Zone Top Bar (Wordmark · 5 Core Links · Fragments + Sound + Unified Menu) */}
+      <header className="w-full bg-[#070b1e]/92 border-b border-amber-500/25 sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-3 h-14 flex items-center justify-between gap-2 relative">
+          {/* ZONE 1 (Left): Single-line Wordmark */}
           <button
-            onClick={handleToggleDevMode}
-            className={`px-3 py-1 rounded-full font-black text-[11px] uppercase tracking-wider cursor-pointer transition shadow ${
-              state.devMode
-                ? 'bg-red-600 text-white border border-red-300'
-                : 'bg-emerald-500 text-slate-950 border border-emerald-300'
-            }`}
+            type="button"
+            onClick={() => {
+              setShowUtilityMenu(false);
+              goToScreen('home');
+            }}
+            className="flex items-center gap-2 cursor-pointer group shrink-0 whitespace-nowrap"
           >
-            {state.devMode ? 'DEV MODE — Dev Tabs Visible' : 'PRODUCTION — Dev Tabs Hidden'}
+            <AppIconBadge size="xs" withGlow={true} />
+            <span className="font-serif font-black tracking-wider text-sm sm:text-base text-amber-300 group-hover:text-amber-200 whitespace-nowrap">
+              CHRISTFIRE
+            </span>
           </button>
-        </div>
 
-        {/* Primary navigation: keep the common destinations obvious; deeper screens remain in Explore. */}
-        <nav aria-label="Primary navigation" className="mb-3">
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:justify-center">
+          {/* ZONE 2 (Center): 5 Clean Single-Line Core Navigation Links */}
+          <nav
+            aria-label="Primary game navigation"
+            className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto"
+          >
             {[
-              { id: 'home' as ScreenType, label: '🏠 HOME' },
-              { id: 'battle' as ScreenType, label: '⚔️ BATTLE' },
-              { id: 'market' as ScreenType, label: '🛒 UPGRADE / MARKET' },
-              { id: 'settings' as ScreenType, label: '⚙️ SETTINGS' },
-            ].map((item) => {
-              const isActive = item.id === 'home'
-                ? ['home', 'title', 'prologue', 'strategy', 'treasury'].includes(state.screen)
-                : item.id === 'market'
-                  ? ['market', 'shop', 'upgrades', 'nodes'].includes(state.screen)
-                  : state.screen === item.id;
+              { id: 'home', label: t('navHome'), Icon: Home },
+              { id: 'battle', label: t('navBattle'), Icon: Swords },
+              { id: 'upgrades', label: 'Forge', Icon: ArrowUpCircle },
+              { id: 'asc', label: t('navHeroes'), Icon: Users },
+              { id: 'market', label: t('navShop'), Icon: ShoppingBag },
+            ].map(({ id, label, Icon }) => {
+              const heroSubScreens: ScreenType[] = ['asc', 'samantha', 'john', 'silas', 'overlord', 'phantasm', 'nemesis', 'tribute'];
+              const isActive =
+                state.screen === id ||
+                (id === 'home' && (state.screen === 'title' || state.screen === 'prologue' || state.screen === 'strategy' || state.screen === 'treasury')) ||
+                (id === 'asc' && heroSubScreens.includes(state.screen)) ||
+                (id === 'market' && state.screen === 'shop');
+
               return (
                 <button
-                  key={item.id}
+                  key={id}
                   type="button"
-                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => {
-                    setShowMoreNav(false);
-                    if (item.id === 'battle' && state.bossHp <= 0) startBattle(state.chapter || 1);
-                    else goToScreen(item.id);
+                    soundEngine.click();
+                    setShowUtilityMenu(false);
+                    if (id === 'battle' && (state.bossHp <= 0 || (state.screen !== 'battle' && state.turn === 1 && state.verses === 0))) {
+                      startBattle(state.chapter || 1);
+                    } else {
+                      goToScreen(id as ScreenType);
+                    }
                   }}
-                  className={`shrink-0 px-3.5 py-2 rounded-full font-extrabold text-xs tracking-wider transition-all cursor-pointer shadow-md active:scale-95 ${
+                  className={`px-2.5 sm:px-3.5 h-14 text-xs sm:text-sm font-bold tracking-wide transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 border-b-2 ${
                     isActive
-                      ? 'bg-amber-400 text-slate-950 border border-amber-300 shadow-[0_0_12px_rgba(255,215,0,0.4)]'
-                      : 'bg-[#11182E] text-slate-200 border border-slate-700 hover:border-amber-400/50 hover:text-white'
+                      ? 'text-amber-300 border-amber-400'
+                      : 'text-slate-300 hover:text-white border-transparent'
                   }`}
                 >
-                  {item.label}
+                  <Icon size={14} className={isActive ? 'text-amber-400' : 'text-slate-400'} />
+                  <span className="hidden xs:inline sm:inline">{label}</span>
                 </button>
               );
             })}
+          </nav>
+
+          {/* ZONE 3 (Right): Unboxed Fragments + Sound Toggle + Unified Menu Button */}
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className="hidden sm:inline font-mono text-xs font-black text-amber-300 tabular-nums whitespace-nowrap"
+              title="Faith Fragments"
+            >
+              💎 {state.fragments.toLocaleString()}
+            </span>
+
             <button
               type="button"
-              aria-expanded={showMoreNav}
-              onClick={() => { soundEngine.click(); setShowMoreNav((open) => !open); }}
-              className="shrink-0 px-3.5 py-2 rounded-full font-extrabold text-xs tracking-wider bg-[#11182E] text-cyan-200 border border-cyan-500/40 hover:border-cyan-300 cursor-pointer shadow-md"
+              onClick={toggleSound}
+              className={`p-2 rounded-xl border transition cursor-pointer ${
+                state.sound
+                  ? 'bg-amber-400/15 text-amber-300 border-amber-400/50 hover:bg-amber-400/25'
+                  : 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+              }`}
+              title={state.sound ? 'Mute Sound' : 'Unmute Sound'}
+              aria-label={state.sound ? 'Mute Sound' : 'Unmute Sound'}
             >
-              ☰ EXPLORE
+              {state.sound ? <Volume2 size={15} /> : <VolumeX size={15} />}
             </button>
-          </div>
-          {showMoreNav && (
-            <div className="mt-2 rounded-2xl border border-cyan-500/30 bg-[#0b1024] p-2 shadow-xl animate-fadeIn">
-              <p className="px-2 pb-1 text-[10px] font-mono uppercase tracking-widest text-slate-500">All screens</p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {[
-                  ['asc', '🔺 Ascension'], ['pray', '🙏 Pray'], ['daily', '📅 Daily'], ['tribute', '👑 Tribute'],
-                  ['nemesis', '🃏 Nemesis'], ['samantha', '👑 Samantha'], ['john', '⚡ John'], ['silas', '⛓️ Silas'],
-                  ['overlord', '👹 Overlord'], ['phantasm', '👻 Phantasm'], ['board', '📊 Board'], ['upgrades', '⬆️ Upgrades'],
-                  ['nodes', '🗺️ Nodes'], ['shop', '🛍️ Faith Shop'],
-                  ...(state.devMode ? [['oracle', '🤖 BFF-DEX-AI [DEV]'], ['workflow', '⚙️ Workflow [DEV]'], ['aab', '📦 AAB Icon [DEV]'], ['aabtest', '🧪 AAB Test [DEV]'], ['aabguide', '📖 AAB Guide [DEV]']] : []),
-                ].map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => { setShowMoreNav(false); goToScreen(id as ScreenType); }}
-                    className="min-h-10 rounded-xl border border-slate-700 bg-[#11182E] px-2 py-2 text-left text-[11px] font-bold text-slate-200 hover:border-cyan-400 hover:text-white cursor-pointer"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </nav>
-      </div>
 
-      {/* Main Viewport Container */}
-      <main className="flex-1 min-h-0 max-w-6xl w-full mx-auto p-3 sm:p-4 md:p-6 flex flex-col justify-center overflow-x-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.click();
+                setShowUtilityMenu((v) => !v);
+              }}
+              className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                showUtilityMenu
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                  : 'bg-[#101836] hover:bg-[#17224d] text-slate-200 border-slate-700'
+              }`}
+              aria-expanded={showUtilityMenu}
+              aria-label="Open Game Menu"
+            >
+              {showUtilityMenu ? <X size={15} /> : <Menu size={15} />}
+              <span className="hidden md:inline">Menu</span>
+              {(() => {
+                const unclaimedMissions = state.missions.filter((m) => m.completed && !m.claimed).length;
+                const dailyReady = state.lastClaimDate !== new Date().toISOString().split('T')[0] ? 1 : 0;
+                const badgeCount = unclaimedMissions + dailyReady;
+                return badgeCount > 0 ? (
+                  <span
+                    className={`text-[10px] font-mono font-black tabular-nums ${
+                      showUtilityMenu ? 'text-slate-950' : 'text-amber-300'
+                    }`}
+                  >
+                    ({badgeCount})
+                  </span>
+                ) : null;
+              })()}
+            </button>
+
+            {state.screen !== 'battle' && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.click();
+                  setShowUtilityMenu(false);
+                  if (state.bossHp <= 0 || (state.turn === 1 && state.verses === 0)) {
+                    startBattle(state.chapter || 1);
+                  } else {
+                    goToScreen('battle');
+                  }
+                }}
+                className="hidden lg:inline-flex px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:brightness-110 text-slate-950 font-black text-xs uppercase tracking-wider items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
+              >
+                <Play size={13} className="fill-slate-950" />
+                <span>Play</span>
+              </button>
+            )}
+          </div>
+
+          {/* UNIFIED SLIDE-DOWN UTILITY MENU POPOVER */}
+          {showUtilityMenu && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setShowUtilityMenu(false)}
+                aria-hidden="true"
+              />
+              <div className="absolute top-14 right-3 z-50 w-72 sm:w-80 bg-[#0a1026] border border-amber-400/45 rounded-2xl p-3 shadow-[0_18px_54px_rgba(0,0,0,0.85)] space-y-2.5">
+                <div className="flex items-center justify-between px-1 pb-2 border-b border-slate-800 text-xs font-mono tabular-nums">
+                  <span className="text-amber-300 font-black">💎 {state.fragments.toLocaleString()}</span>
+                  <span className="text-slate-300">PWR {state.valuation} · DEF {state.security}</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUtilityMenu(false);
+                      setShowDailyStreak(true);
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#111938] hover:bg-[#192554] border border-amber-500/35 text-xs font-bold text-amber-300 flex items-center gap-2 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <Flame size={14} />
+                    <span>Streak D{state.dailyStreak}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUtilityMenu(false);
+                      setShowMissions(true);
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#111938] hover:bg-[#192554] border border-emerald-500/35 text-xs font-bold text-emerald-300 flex items-center gap-2 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <Target size={14} />
+                    <span>
+                      Missions
+                      {state.missions.filter((m) => m.completed && !m.claimed).length > 0
+                        ? ` (${state.missions.filter((m) => m.completed && !m.claimed).length})`
+                        : ''}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUtilityMenu(false);
+                      setShowLeaderboard(true);
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#111938] hover:bg-[#192554] border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-2 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <Trophy size={14} className="text-amber-300" />
+                    <span>{t('rank')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUtilityMenu(false);
+                      goToScreen('daily');
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#111938] hover:bg-[#192554] border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-2 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <Calendar size={14} className="text-cyan-300" />
+                    <span>{t('navDaily')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUtilityMenu(false);
+                      goToScreen('pray');
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#111938] hover:bg-[#192554] border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-2 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <Sparkles size={14} className="text-amber-300" />
+                    <span>{t('navPray')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUtilityMenu(false);
+                      setShowVoiceModal(true);
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#111938] hover:bg-[#192554] border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-2 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <Mic size={14} className="text-amber-300" />
+                    <span>Voice Studio</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUtilityMenu(false);
+                      setShowQuickGuide(true);
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#111938] hover:bg-[#192554] border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-2 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <HelpCircle size={14} className="text-cyan-300" />
+                    <span>Quick Guide</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleMusic}
+                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition whitespace-nowrap ${
+                      musicEnabled && state.sound
+                        ? 'bg-cyan-950/60 border-cyan-400/50 text-cyan-200'
+                        : 'bg-[#111938] border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    <Music size={14} />
+                    <span>Music {musicEnabled && state.sound ? 'ON' : 'OFF'}</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                  <div className="flex items-center gap-1.5">
+                    <LanguageMenu variant="header" />
+                    <PWAInstallButton compact />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUtilityMenu(false);
+                      goToScreen('settings');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#162044] hover:bg-[#1f2e61] border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <Settings size={13} />
+                    <span>Settings</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </header>
+
+      {/* Non-intrusive Celebration Toast (Level Up / Overdrive / Achievements) */}
+      {toastBanner && (
+        <div className="fixed top-20 right-4 z-50 pointer-events-none animate-fadeIn">
+          <div className="bg-[#0b122c]/95 border-2 border-amber-400 rounded-2xl px-4 py-2.5 shadow-[0_0_28px_rgba(251,191,36,0.45)]">
+            <div className="text-xs font-serif font-black text-amber-300">{toastBanner.title}</div>
+            <div className="text-[11px] font-mono text-cyan-200">{toastBanner.subtitle}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Viewport Container (Tight padding on Battle screen for zero vertical scroll) */}
+      <main
+        className={`relative z-10 flex-1 max-w-6xl w-full mx-auto flex flex-col ${
+          state.screen === 'battle'
+            ? 'px-2 py-1.5 sm:px-3 sm:py-2 justify-start overflow-hidden'
+            : 'p-3 sm:p-4 md:p-5 justify-center'
+        }`}
+      >
         {/* ========================================================
             SCREEN: HOME
         ======================================================== */}
         {state.screen === 'home' && (
           <HomeView
             state={state}
+            playerRankTitle={playerRankTitle}
+            xpPercent={xpPercent}
+            xpNeeded={xpNeeded}
+            availableDeckCards={availableDeckCards}
+            ghostChallengers={ghostChallengers}
+            guildRaidStatus={guildRaidStatus}
             onSelectScreen={(scr) => goToScreen(scr)}
+            onStartChapter={(ch) => startBattle(ch)}
+            onStartGauntlet={() => startGauntlet(1, [])}
+            onStartGuildRaid={() => startBattle(6)}
+            onSaveCustomDeck={handleSaveCustomDeck}
+            onChallengeGhost={startGhostBattle}
+            onSelectDifficulty={handleSelectDifficulty}
             onUpdateStrategy={(strat) => pickStrategy(strat)}
             onUpdateTreasury={(pr, pd, lq) => {
               const newSec = 60 + Math.round(pr * 0.8);
@@ -2070,6 +4227,7 @@ export default function App() {
           <MarketplaceView
             fragments={state.fragments}
             inventory={state.inventory}
+            lightPassActive={Boolean(state.lightPassActive)}
             onBuyPack={handleBuyCovenantPack}
             onToggleEquip={handleToggleEquip}
             packResult={packResultText}
@@ -2100,14 +4258,16 @@ export default function App() {
         )}
 
         {/* ========================================================
-            SCREEN: SETTINGS & PRIVACY DATA DELETION (v10.6)
+            SCREEN: SETTINGS & PRIVACY DATA DELETION
         ======================================================== */}
         {state.screen === 'settings' && (
           <SettingsScreenView
             state={state}
+            musicEnabled={musicEnabled}
             onToggleSound={toggleSound}
+            onToggleMusic={toggleMusic}
             onToggleHaptics={handleToggleHaptics}
-            onToggleDevMode={handleToggleDevMode}
+            onOpenQuickGuide={() => setShowQuickGuide(true)}
             onImportState={(newState) => setState(newState)}
             onDeleteAllData={handleDeleteAllData}
             onOpenPrivacyModal={() => { setSettingsInitialTab('privacy'); setShowSettings(true); }}
@@ -2115,36 +4275,7 @@ export default function App() {
         )}
 
         {/* ========================================================
-            SCREEN: BFF-DEX-AI (ORACLE & TROUBLESHOOTER)
-        ======================================================== */}
-        {state.screen === 'oracle' && (
-          <BFFDexAIView
-            onSpeakVerse={handleSpeakVerse}
-            onNavigateToScreen={(s) => goToScreen(s as ScreenType)}
-          />
-        )}
-
-        {/* ========================================================
-            SCREEN: WORKFLOW & AGENT QUEUE
-        ======================================================== */}
-        {state.screen === 'workflow' && (
-          <WorkflowView
-            tasks={state.workflowTasks || DEFAULT_TASKS}
-            onAddTask={handleAddWorkflowTask}
-          />
-        )}
-
-        {/* ========================================================
-            SCREEN: CF-006 AAB ICON & ANDROID STUDIO SPEC
-        ======================================================== */}
-        {state.screen === 'aab' && (
-          <AabIconView
-            onBackToHome={() => goToScreen('home')}
-          />
-        )}
-
-        {/* ========================================================
-            SCREEN: CF-007 LOWKEY & ABADDON ART SPEC / NEMESIS PAIR
+            SCREEN: LOWKEY & ABADDON NEMESIS PAIR
         ======================================================== */}
         {state.screen === 'nemesis' && (
           <LowkeyAbaddonArtView
@@ -2158,32 +4289,12 @@ export default function App() {
         )}
 
         {/* ========================================================
-            SCREEN: CF-009 TRIBUTE TO 5 FOUNDATIONAL PILLARS
+            SCREEN: TRIBUTE
         ======================================================== */}
         {state.screen === 'tribute' && (
           <TributeView
             onNavigateToBattle={() => startBattle(state.chapter || 1)}
-            onNavigateToOracle={() => goToScreen('oracle')}
-          />
-        )}
-
-        {/* ========================================================
-            SCREEN: CF-010 AAB TEST & PRODUCTION INTEGRITY
-        ======================================================== */}
-        {state.screen === 'aabtest' && (
-          <AabTestView
-            onBackToHome={() => goToScreen('home')}
-            onNavigateToScreen={(s) => goToScreen(s as ScreenType)}
-          />
-        )}
-
-        {/* ========================================================
-            SCREEN: AAB UPLOAD GUIDE (HOW + FROM WHERE)
-        ======================================================== */}
-        {state.screen === 'aabguide' && (
-          <AabGuideView
-            onBackToHome={() => goToScreen('home')}
-            onNavigateToScreen={(s) => goToScreen(s as ScreenType)}
+            onNavigateToOracle={() => goToScreen('pray')}
           />
         )}
 
@@ -2238,6 +4349,7 @@ export default function App() {
                 };
               });
             }}
+            onSelectHero={handleSelectHero}
             onClaimDailyFragments={() => {
               soundEngine.powerUp();
               setState(prev => ({
@@ -2247,7 +4359,7 @@ export default function App() {
                 log: '🎁 Claimed Daily Prayer Reward: +50 Fragments!',
               }));
             }}
-            onReturnToNodes={() => goToScreen('nodes')}
+            onReturnToNodes={() => goToScreen('home')}
           />
         )}
 
@@ -2288,15 +4400,11 @@ export default function App() {
             }}
             onImportSave={(jsonStr) => {
               try {
-                const parsed: unknown = JSON.parse(jsonStr);
-                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid save structure');
-                const candidate = parsed as Record<string, unknown>;
-                if (candidate.schemaVersion !== undefined && candidate.schemaVersion !== SAVE_SCHEMA_VERSION) throw new Error('Unsupported save version');
-                if (typeof candidate.screen !== 'string' || typeof candidate.fragments !== 'number' || !Number.isFinite(candidate.fragments) || candidate.fragments < 0 || candidate.fragments > 1_000_000_000 || !Array.isArray(candidate.inventory)) throw new Error('Invalid save fields');
-                setState(prev => ({ ...prev, ...(candidate as Partial<GameState>), screen: prev.screen }));
+                const parsed = JSON.parse(jsonStr);
+                setState(prev => ({ ...prev, ...parsed }));
               } catch {
                 soundEngine.hurt();
-                setState(prev => ({ ...prev, log: '❌ Invalid or unsupported JSON save string!' }));
+                setState(prev => ({ ...prev, log: '❌ Invalid JSON save string!' }));
               }
             }}
             onResetGame={() => {
@@ -2570,28 +4678,28 @@ export default function App() {
               disabled={!state.strategy}
               className="w-full py-3.5 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 disabled:opacity-40 text-black font-black text-sm rounded-2xl shadow-lg transition cursor-pointer"
             >
-              CONTINUE → TREASURY ALLOCATION
+              CONTINUE → TACTICAL FOCUS
             </button>
           </div>
         )}
 
         {/* ========================================================
-            SCREEN: TREASURY
+            SCREEN: TACTICAL FOCUS
         ======================================================== */}
         {state.screen === 'treasury' && (
           <div className="max-w-xl mx-auto w-full animate-fadeIn">
             <h1 className="text-2xl sm:text-3xl font-serif font-black text-amber-400 tracking-wider">
-              TREASURY ALLOCATION
+              TACTICAL FOCUS
             </h1>
             <p className="text-xs text-cyan-300 font-mono mb-4">
-              Allocate 100 Resource Units across Protocol, Product, and Liquidity
+              Allocate 100 Tactical Points across Aegis, Strike, and Spirit
             </p>
 
             <div className="bg-[#0f1738] border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-4 mb-4">
               <div>
                 <div className="flex justify-between text-xs mb-1">
-                  <span className="font-bold text-slate-200">Protocol (Fortifies Security)</span>
-                  <span className="font-mono text-cyan-300 font-bold">{state.protocolAlloc} Units</span>
+                  <span className="font-bold text-slate-200">Aegis (Fortifies Defense)</span>
+                  <span className="font-mono text-cyan-300 font-bold">{state.protocolAlloc} pts</span>
                 </div>
                 <input
                   type="range"
@@ -2605,8 +4713,8 @@ export default function App() {
 
               <div>
                 <div className="flex justify-between text-xs mb-1">
-                  <span className="font-bold text-slate-200">Product (Boosts Valuation)</span>
-                  <span className="font-mono text-amber-300 font-bold">{state.productAlloc} Units</span>
+                  <span className="font-bold text-slate-200">Strike (Boosts Attack Power)</span>
+                  <span className="font-mono text-amber-300 font-bold">{state.productAlloc} pts</span>
                 </div>
                 <input
                   type="range"
@@ -2620,8 +4728,8 @@ export default function App() {
 
               <div>
                 <div className="flex justify-between text-xs mb-1">
-                  <span className="font-bold text-slate-200">Liquidity (Expands Faith & Energy)</span>
-                  <span className="font-mono text-purple-300 font-bold">{state.liquidityAlloc} Units</span>
+                  <span className="font-bold text-slate-200">Spirit (Expands Faith &amp; Energy)</span>
+                  <span className="font-mono text-purple-300 font-bold">{state.liquidityAlloc} pts</span>
                 </div>
                 <input
                   type="range"
@@ -2636,11 +4744,11 @@ export default function App() {
               {/* Dynamic stats preview */}
               <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-700 text-center">
                 <div className="bg-slate-950/80 p-2 rounded-xl border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">SECURITY</span>
+                  <span className="text-[10px] text-slate-400 block">DEFENSE</span>
                   <span className="text-sm font-mono font-black text-cyan-300">{state.security}</span>
                 </div>
                 <div className="bg-slate-950/80 p-2 rounded-xl border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">VALUATION</span>
+                  <span className="text-[10px] text-slate-400 block">POWER</span>
                   <span className="text-sm font-mono font-black text-amber-300">{state.valuation}</span>
                 </div>
                 <div className="bg-slate-950/80 p-2 rounded-xl border border-slate-800">
@@ -2780,6 +4888,39 @@ export default function App() {
                   ⚔️ FIGHT OVERLORD
                 </button>
               </div>
+
+              {/* Expanded Omega Campaign Chapters 4-6 */}
+              {EXPANDED_CAMPAIGN_CHAPTERS.map((ch) => (
+                <div
+                  key={ch.chapterNumber}
+                  className="bg-[#0e1530] border border-cyan-500/50 rounded-2xl p-4 shadow-md flex flex-col sm:flex-row items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 w-full sm:w-auto">
+                    <div className="w-14 h-14 rounded-xl overflow-hidden border-2 border-amber-400/80 shadow-md shrink-0 bg-black">
+                      <img
+                        src={ch.chapterNumber === 4 ? BOSS_MALAKOR_IMG : ch.chapterNumber === 5 ? BOSS_VESPERA_IMG : BOSS_ARCHON_NULL_IMG}
+                        alt={ch.bossName}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-mono text-amber-300 font-bold block">
+                        CHAPTER {ch.chapterNumber} · PWR {ch.recommendedPower} · +{ch.rewardFragments} 💎
+                      </span>
+                      <h3 className="font-serif font-black text-base text-white">{ch.title.toUpperCase()}</h3>
+                      <p className="text-xs text-cyan-300 font-mono">
+                        Boss: {ch.bossName} • Phase 2 +{ch.bossPhase2EnrageAtkBonusPct}% ATK
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => startBattle(ch.chapterNumber)}
+                    className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-cyan-400 to-amber-400 hover:brightness-110 text-slate-950 font-black text-xs rounded-xl shadow cursor-pointer whitespace-nowrap"
+                  >
+                    ⚔️ RAID CH {ch.chapterNumber}
+                  </button>
+                </div>
+              ))}
             </div>
 
             {/* Campaign Navigation Shortcuts */}
@@ -2801,553 +4942,147 @@ export default function App() {
         )}
 
         {/* ========================================================
-            SCREEN: BATTLE (2-COLUMN RESPONSIVE LAYOUT)
+            SCREEN: BATTLE (ZERO-SCROLL 1v1 DUEL + STACKED VERSE CARDS)
         ======================================================== */}
         {state.screen === 'battle' && (
-          <div className="max-w-5xl mx-auto w-full animate-fadeIn">
-            {/* Top Battle Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 bg-[#0c122c] border border-amber-500/30 rounded-2xl px-4 py-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-500/40">
-                  CH {state.chapter}
-                </span>
-                <span className="text-xs font-mono text-slate-300">
-                  TURN {state.turn}
-                </span>
-                <span className="text-xs font-mono text-emerald-300 font-bold">
-                  WINS {state.wins || 0}
-                </span>
-                <span className="text-xs font-mono text-purple-300 font-bold">
-                  RUSH {state.bossRushProgress || 0}/3
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-cyan-300">
-                  ⚡ ENERGY {state.energy}/{state.maxEnergy}
-                </span>
-              </div>
-            </div>
-
-            {/* A concise loop guide keeps first-time players oriented without hiding the full battle UI. */}
-            <section aria-label="Battle guide" className="mb-3 rounded-2xl border border-cyan-400/30 bg-cyan-950/20 px-3 py-3 sm:px-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <div>
-                  <p className="m-0 text-[10px] font-mono font-black uppercase tracking-[0.18em] text-cyan-300">Battle loop</p>
-                  <p className="m-0 text-xs text-slate-300">Choose a card, resolve the turn, and break the Dark Heart.</p>
-                </div>
-                <span className="rounded-full border border-amber-400/40 bg-amber-950/50 px-2.5 py-1 text-[10px] font-mono font-bold text-amber-200">
-                  {battleGuideStep === 4 ? 'COMPLETE' : `STEP ${battleGuideStep} OF 4`}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                {[
-                  ['1', 'Pick a card', 'Tap a Scripture card'],
-                  ['2', 'Check intent', 'Watch incoming damage'],
-                  ['3', 'Play or defend', 'Resolve your turn'],
-                  ['4', 'Claim victory', 'Break HP to zero'],
-                ].map(([number, title, detail], index) => {
-                  const done = battleGuideStep > index + 1;
-                  const current = battleGuideStep === index + 1;
-                  return (
-                    <div key={number} className={`rounded-xl border px-2.5 py-2 ${current ? 'border-amber-400/70 bg-amber-400/10' : done ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-slate-700 bg-slate-950/30'}`}>
-                      <div className="flex items-center gap-1.5 text-[10px] font-mono font-black">
-                        <span className={`grid h-5 w-5 place-items-center rounded-full ${current ? 'bg-amber-400 text-slate-950' : done ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>{done ? '✓' : number}</span>
-                        <span className={current ? 'text-amber-200' : done ? 'text-emerald-300' : 'text-slate-300'}>{title}</span>
-                      </div>
-                      <p className="m-0 mt-1 text-[10px] leading-snug text-slate-400">{detail}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Visual Combo Multiplier Indicator */}
-            <div className="mb-3.5">
-              <ComboMultiplierBadge 
-                combo={state.combo}
-                multiplier={1.0 + Math.min(2.0, Math.max(0, state.combo - 1) * 0.25)}
-                selectedCardDamage={battleHand.find(c => c.id === selectedCardId)?.dmg || null}
-                selectedCardName={battleHand.find(c => c.id === selectedCardId)?.name || null}
+          <>
+            <BattleArena
+              state={state}
+              playableHand={playableHand}
+              sacredWeapons={SACRED_WEAPON_CARDS}
+              selectedCardId={selectedCardId}
+              heroAnimState={heroAnimState}
+              bossAnimState={bossAnimState}
+              heroFloatingText={heroFloatingText}
+              bossFloatingText={bossFloatingText}
+              flyingCard={flyingCardFx}
+              impactBurst={impactBurstFx}
+              enemyStrike={enemyStrikeFx}
+              isAnimating={isAttackAnimating || Boolean(bossIntro) || Boolean(battleDefeat)}
+              isDodging={isDodging}
+              pendingEnemyDamage={pendingEnemyDamage}
+              bossIntent={currentBossIntent}
+              nextBossIntent={nextBossIntent}
+              bossTaunt={bossTaunt}
+              relicChoices={bossIntro ? null : relicChoices}
+              playerRankTitle={playerRankTitle}
+              onSelectCard={handleSelectCard}
+              onPlayCard={handlePlayCard}
+              onUnleashOverdrive={handleUnleashOverdrive}
+              onBeastieRally={handleBeastieRally}
+              onTacticalFocus={handleTacticalFocus}
+              onDefend={handleDefend}
+              onSelectRelic={handleSelectRelic}
+              onSkipRelic={handleSkipRelic}
+              onToggleAutoGuard={handleToggleAutoGuard}
+              onDodgeComplete={handleDodgeComplete}
+              onBossRush={handleBossRush}
+              onOpenMap={() => goToScreen('map')}
+              onOpenVoice={() => setShowVoiceModal(true)}
+              onInspectHero={() => setShowArtModal('samantha')}
+              tagPulseId={tagPulseId}
+              shieldBreakPulseId={shieldBreakPulseId}
+              reactionPulseId={reactionPulseId}
+              executionPulseId={executionPulseId}
+              arsenalTab={arsenalTab}
+              onChangeArsenalTab={setArsenalTab}
+              cinemaStage={cinemaStage}
+              onToggleCinemaStage={() => setCinemaStage((v) => !v)}
+              onTagSwapHero={handleTagSwapHero}
+              onCycleStance={handleCycleStance}
+            />
+            {bossIntro && (
+              <BossIntroOverlay
+                intro={bossIntro}
+                onComplete={() => setBossIntro(null)}
               />
-            </div>
-
-            {/* Responsive Grid: 2 columns on desktop (max 1100px), single column on mobile */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* ================= LEFT COLUMN: BOSS ARENA & COMBAT FEEDBACK ================= */}
-              <div className="space-y-4">
-                {/* Boss Card */}
-                <div className="bg-[#110b24] border-2 border-purple-500/60 rounded-3xl p-4 sm:p-5 shadow-[0_0_30px_rgba(168,85,247,0.25)] relative overflow-hidden">
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <span className="text-[10px] font-mono text-purple-400 uppercase tracking-wider block">
-                        GLOOM OPPONENT • LV 20
-                      </span>
-                      <h2 className="text-lg sm:text-xl font-serif font-black text-purple-200">
-                        {state.chapter === 0
-                          ? 'GLOOM TROOPER (PREY)'
-                          : state.chapter === 1 
-                          ? 'COMMANDER MALICE' 
-                          : state.chapter === 2 
-                          ? 'PHANTASM' 
-                          : 'THE OVERLORD'}
-                      </h2>
+            )}
+            {battleDefeat && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040714]/92 p-4 animate-fadeIn">
+                <div className="w-full max-w-md bg-gradient-to-b from-[#170c2b] via-[#0d1229] to-[#070b1a] border-2 border-amber-400/80 rounded-3xl p-5 shadow-[0_0_50px_rgba(251,191,36,0.3)] text-center space-y-4">
+                  <div>
+                    <div className="text-[10px] font-mono font-black tracking-[0.26em] text-rose-300 uppercase mb-1">
+                      FALLEN IN BATTLE · RENEWED BY GRACE
                     </div>
+                    <h2 className="text-2xl font-serif font-black text-amber-300 tracking-wide">
+                      STAND UP &amp; OVERCOME
+                    </h2>
+                    <p className="text-xs font-mono text-slate-300 mt-1">
+                      {battleDefeat.bossName} survived with <b className="text-rose-300 tabular-nums">{battleDefeat.bossHpRemainingPct}% HP</b>
+                    </p>
+                  </div>
 
-                    <div className="text-right">
-                      <span className="text-xs font-mono text-slate-400 block">
-                        HP {state.bossHp} / {state.bossMax}
-                      </span>
-                      <span className="text-xs font-mono text-purple-400 font-bold">
-                        SHIELD {state.bossShield}
+                  <div className="grid grid-cols-4 gap-1.5 text-center tabular-nums">
+                    <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2">
+                      <span className="text-[9px] font-mono text-slate-400 block">DMG</span>
+                      <span className="font-mono font-black text-xs text-amber-300">
+                        {battleDefeat.totalDamage.toLocaleString()}
                       </span>
                     </div>
-                  </div>
-
-                  {/* Boss Portrait Center with Real Boss Photo & Sprite Animations */}
-                  <div className="my-2 flex justify-center">
-                    <BossPortrait 
-                      bossId={state.chapter === 0 ? 'gloom_trooper' : state.chapter === 1 ? 'malice' : state.chapter === 2 ? 'phantasm' : 'overlord'}
-                      shieldActive={state.bossShield > 0}
-                      hpRatio={state.bossHp / state.bossMax}
-                      animationState={bossAnimState}
-                      floatingText={bossFloatingText}
-                    />
-                  </div>
-
-                  {/* Dark Heart Crack Progression Component */}
-                  <div className="my-2.5">
-                    <DarkHeartCrack 
-                      hpRatio={state.bossHp / state.bossMax}
-                      hp={state.bossHp}
-                      maxHp={state.bossMax}
-                    />
-                  </div>
-
-                  {/* Boss HP Bar */}
-                  <div className="space-y-1.5 mt-2">
-                    <div className="flex justify-between text-[10px] font-mono text-slate-300">
-                      <span>DARK HEART HP ({Math.round((state.bossHp / state.bossMax) * 100)}%)</span>
-                      <span className="text-red-400 font-bold">{state.bossHp} / {state.bossMax}</span>
+                    <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2">
+                      <span className="text-[9px] font-mono text-slate-400 block">COMBO</span>
+                      <span className="font-mono font-black text-xs text-cyan-300">
+                        {battleDefeat.peakCombo}×
+                      </span>
                     </div>
-                    <div className="w-full h-3 bg-slate-950 rounded-full border border-red-950 overflow-hidden relative">
-                      <div 
-                        className="h-full bg-gradient-to-r from-red-600 via-rose-500 to-amber-400 transition-all duration-300"
-                        style={{ width: `${Math.max(0, (state.bossHp / state.bossMax) * 100)}%` }}
-                      />
-                      {/* Visual Crack Threshold Markers */}
-                      <div className="absolute top-0 bottom-0 left-[60%] w-0.5 bg-yellow-300/60 pointer-events-none" title="60% Crack Point" />
-                      <div className="absolute top-0 bottom-0 left-[30%] w-0.5 bg-cyan-300/70 pointer-events-none" title="30% Shatter Point" />
+                    <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2">
+                      <span className="text-[9px] font-mono text-slate-400 block">BREAKS</span>
+                      <span className="font-mono font-black text-xs text-amber-400">
+                        {battleDefeat.guardBreaks}
+                      </span>
                     </div>
-
-                    {/* Shield Bar */}
-                    <div className="flex justify-between text-[10px] font-mono text-purple-300 pt-1">
-                      <span>GLOOM SHIELD BARRIER</span>
-                      <span>{state.bossShield} / {state.bossMaxShield}</span>
-                    </div>
-                    <div className="w-full h-2.5 bg-slate-950 rounded-full border border-purple-950 overflow-hidden">
-                      <div 
-                        className="h-full bg-gradient-to-r from-purple-600 to-fuchsia-400 transition-all duration-300"
-                        style={{ width: `${Math.max(0, (state.bossShield / state.bossMaxShield) * 100)}%` }}
-                      />
+                    <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2">
+                      <span className="text-[9px] font-mono text-slate-400 block">PARRIES</span>
+                      <span className="font-mono font-black text-xs text-emerald-300">
+                        {battleDefeat.parries}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Combat State: Phantasm Boss, Stun, Paralyze, CC, Tank, Overlord, Stealth & Phantasm Ally */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 mt-2.5 text-[10px] font-mono">
-                    <div className="bg-[#0c071a] p-1.5 rounded-lg border border-purple-500/30 flex items-center justify-between">
-                      <span className="text-slate-400">Boss Veil:</span>
-                      {state.phantasmRevealed ? (
-                        <span className="text-cyan-300 font-bold">REVEALED</span>
-                      ) : (
-                        <span className="text-purple-400">HIDDEN</span>
-                      )}
-                    </div>
-                    <div className="bg-[#0c071a] p-1.5 rounded-lg border border-cyan-500/30 flex items-center justify-between">
-                      <span className="text-slate-400">Stun:</span>
-                      {state.stunned ? (
-                        <span className="text-cyan-300 font-bold">STUNNED</span>
-                      ) : (
-                        <span className="text-slate-500">None</span>
-                      )}
-                    </div>
-                    <div className="bg-[#0c071a] p-1.5 rounded-lg border border-orange-500/30 flex items-center justify-between">
-                      <span className="text-slate-400">Paralyze:</span>
-                      {state.paralyzed && state.paralyzed > 0 ? (
-                        <span className="text-orange-400 font-bold">{state.paralyzed}T</span>
-                      ) : (
-                        <span className="text-slate-500">None</span>
-                      )}
-                    </div>
-                    <div className="bg-[#0c071a] p-1.5 rounded-lg border border-emerald-500/30 flex items-center justify-between">
-                      <span className="text-slate-400">CC:</span>
-                      {state.ccCleanse ? (
-                        <span className="text-emerald-400 font-bold">CLEANSED</span>
-                      ) : (
-                        <span className="text-slate-500">Normal</span>
-                      )}
-                    </div>
-                    <div className="bg-[#0c071a] p-1.5 rounded-lg border border-red-500/30 flex items-center justify-between">
-                      <span className="text-slate-400">Tank 50%:</span>
-                      {state.tankTurns && state.tankTurns > 0 ? (
-                        <span className="text-red-400 font-bold">{state.tankTurns}T</span>
-                      ) : (
-                        <span className="text-slate-500">None</span>
-                      )}
-                    </div>
-                    <div className="bg-[#0c071a] p-1.5 rounded-lg border border-amber-500/30 flex items-center justify-between">
-                      <span className="text-slate-400">Overlord:</span>
-                      {state.overlordUnlocked ? (
-                        <span className="text-amber-300 font-bold">UNLOCKED</span>
-                      ) : (
-                        <span className="text-slate-500">LOCKED</span>
-                      )}
-                    </div>
-                    <div className="bg-[#0c071a] p-1.5 rounded-lg border border-purple-500/30 flex items-center justify-between">
-                      <span className="text-slate-400">Stealth:</span>
-                      {state.stealthTurns && state.stealthTurns > 0 ? (
-                        <span className="text-purple-300 font-bold">STEALTH (1T)</span>
-                      ) : (
-                        <span className="text-slate-500">None</span>
-                      )}
-                    </div>
-                    <div className="bg-[#0c071a] p-1.5 rounded-lg border border-indigo-500/30 flex items-center justify-between">
-                      <span className="text-slate-400">Phantasm:</span>
-                      {state.phantasmUnlocked ? (
-                        <span className="text-purple-300 font-bold">UNLOCKED</span>
-                      ) : (
-                        <span className="text-slate-500">LOCKED</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Status Indicator */}
-                  <div className="mt-2.5 flex items-center justify-between text-xs font-mono bg-slate-950/60 p-2 rounded-xl border border-slate-800">
-                    <span className="flex items-center gap-1.5">
-                      {state.bossShield <= 0 ? (
-                        <span className="text-amber-300 font-bold flex items-center gap-1">
-                          💔 HEART CRACKED — WEAK TO HOLY SMITE!
-                        </span>
-                      ) : (
-                        <span className="text-purple-300 flex items-center gap-1">
-                          ❤️🔥 Gloom Shield Barrier Active ({state.bossShield} HP)
-                        </span>
-                      )}
+                  <div className="bg-[#0a132e] border border-cyan-500/35 rounded-2xl p-3 text-left">
+                    <span className="text-[10px] font-mono font-black text-cyan-300 uppercase tracking-wider block mb-1">
+                      TACTICAL INSIGHT
                     </span>
-                    <span className="text-slate-400">
-                      {state.crownUsed ? '👑 Crown Expended' : '👑 Crown Ready'}
-                    </span>
+                    <p className="text-xs text-slate-200 leading-relaxed m-0">
+                      {battleDefeat.tip}
+                    </p>
                   </div>
-                  <div role="status" aria-live="polite" className="mt-2 rounded-xl border border-red-500/40 bg-red-950/30 px-3 py-2 text-[10px] font-mono text-red-200">
-                    <span className="font-black text-red-300">ENEMY INTENT:</span> {state.enemyIntent || 'WATCHFUL'}
-                    {state.enemyIntentDamage ? <span className="ml-2 text-amber-200">~{state.enemyIntentDamage} DMG</span> : null}
-                  </div>
-                </div>
 
-                {/* Combat Log Banner */}
-                <div className="bg-[#0b1024] border border-cyan-500/30 rounded-2xl p-3 text-center min-h-[50px] flex items-center justify-center shadow-inner">
-                  <p className="text-xs sm:text-sm font-mono font-bold text-amber-300">
-                    {state.log || 'Select a card or tap Defend to engage in holy combat!'}
-                  </p>
-                </div>
-
-                {/* Quick Utility Row */}
-                <div className="grid grid-cols-2 gap-2 sm:flex">
-                  <button
-                    onClick={() => goToScreen('pray')}
-                    className="sm:flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-cyan-300 font-bold text-xs rounded-xl transition cursor-pointer"
-                  >
-                    🙏 PRAY & AI
-                  </button>
-                  <button
-                    onClick={() => setShowVoiceModal(true)}
-                    className="sm:flex-1 py-2 bg-[#121c45] hover:bg-[#19275e] border border-amber-500/40 text-amber-300 font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-1 shadow-sm"
-                    title="Voice Persona & Sound Changer"
-                  >
-                    <Mic size={12} className="text-amber-400" />
-                    <span>VOICE</span>
-                  </button>
-                  <button
-                    onClick={() => goToScreen('shop')}
-                    className="sm:flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-amber-300 font-bold text-xs rounded-xl transition cursor-pointer"
-                  >
-                    🛒 SHOP
-                  </button>
-                  <button
-                    onClick={() => goToScreen('map')}
-                    className="sm:flex-1 py-2 bg-[#10183b] hover:bg-[#16214f] border border-slate-800 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
-                  >
-                    🗺️ MAP
-                  </button>
-                </div>
-              </div>
-
-              {/* ================= RIGHT COLUMN: FELLOWSHIP PARTY & CARDS HAND ================= */}
-              <div className="space-y-4">
-                {/* Samantha & Fellowship Hero HUD with Real Crowned Samantha Photo */}
-                <div className="bg-[#0f1738] border-2 border-amber-400/80 rounded-3xl p-4 sm:p-5 shadow-[0_0_25px_rgba(255,215,0,0.2)]">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      {/* Real Crowned Samantha Photo Avatar with Keyframe Sprite Animation System */}
-                      <div 
-                        onClick={() => setShowArtModal('samantha')}
-                        className={`w-16 h-22 sm:w-20 sm:h-26 rounded-2xl overflow-hidden border-2 ${
-                          heroAnimState === 'damage' ? 'border-red-500 shadow-[0_0_25px_rgba(239,68,68,0.85)]' :
-                          heroAnimState === 'crown' ? 'border-amber-300 shadow-[0_0_35px_rgba(255,215,0,0.9)]' :
-                          heroAnimState === 'dodge' ? 'border-cyan-400 shadow-[0_0_25px_rgba(0,229,255,0.85)]' :
-                          heroAnimState === 'ward' ? 'border-cyan-300 shadow-[0_0_35px_rgba(34,211,238,0.9)]' :
-                          heroAnimState === 'radiance' ? 'border-yellow-200 shadow-[0_0_40px_rgba(253,224,71,0.95)]' :
-                          'border-amber-400 shadow-[0_0_15px_rgba(255,215,0,0.5)]'
-                        } shrink-0 bg-black cursor-pointer hover:scale-105 transition-all relative ${
-                          heroAnimState === 'attack' ? 'sprite-hero-attack' :
-                          heroAnimState === 'damage' ? 'sprite-hero-damage' :
-                          heroAnimState === 'dodge' ? 'sprite-hero-dodge' :
-                          heroAnimState === 'crown' ? 'sprite-hero-crown' :
-                          heroAnimState === 'ward' ? 'sprite-hero-ward' :
-                          heroAnimState === 'radiance' ? 'sprite-hero-radiance' :
-                          'sprite-hero-idle'
-                        }`}
-                        title="Samantha Crowned - Real Photo (Tap to view full)"
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={handleRematchCurrentBattle}
+                      className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm tracking-wide shadow-[0_0_24px_rgba(251,191,36,0.45)] transition active:scale-95 cursor-pointer"
+                    >
+                      ⚔️ REMATCH IMMEDIATELY
+                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBattleDefeat(null);
+                          goToScreen('upgrades');
+                        }}
+                        className="py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/60 text-cyan-200 font-black text-xs transition cursor-pointer"
                       >
-                        {/* Floating Combat Text Indicator */}
-                        {heroFloatingText && (
-                          <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-50 pointer-events-none whitespace-nowrap">
-                            <span className="fx-combat-number inline-block px-2 py-0.5 rounded-full text-[10px] font-mono font-black shadow-lg bg-black/95 border border-amber-400 text-amber-300">
-                              {heroFloatingText}
-                            </span>
-                          </div>
-                        )}
-
-                        {/* Special VFX Overlays */}
-                        {heroAnimState === 'crown' && (
-                          <div className="absolute inset-0 bg-radial from-amber-300/60 to-transparent pointer-events-none animate-ping z-20" />
-                        )}
-                        {heroAnimState === 'damage' && (
-                          <div className="absolute inset-0 bg-red-600/40 pointer-events-none z-20 animate-pulse" />
-                        )}
-                        {heroAnimState === 'dodge' && (
-                          <div className="absolute inset-0 border-2 border-cyan-400 bg-cyan-400/20 pointer-events-none z-20" />
-                        )}
-                        {heroAnimState === 'attack' && (
-                          <div className="absolute inset-0 bg-radial from-amber-400/40 via-cyan-400/20 to-transparent pointer-events-none z-20 animate-pulse" />
-                        )}
-                        {heroAnimState === 'ward' && (
-                          <div className="absolute inset-0 border-4 border-cyan-300 bg-cyan-300/25 pointer-events-none z-20 animate-pulse" />
-                        )}
-                        {heroAnimState === 'radiance' && (
-                          <div className="absolute inset-0 bg-radial from-yellow-200/70 via-amber-400/30 to-transparent pointer-events-none z-20 animate-ping" />
-                        )}
-
-                        <img 
-                          src={SAMANTHA_CROWNED_HERO} 
-                          alt="Samantha Crowned" 
-                          className="w-full h-full object-cover object-top" 
-                        />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <Crown size={15} className="text-amber-400" />
-                          <span className="font-serif font-black text-amber-300 text-sm leading-tight">
-                            SAMANTHA CROWNED
-                          </span>
-                        </div>
-                        <span className="text-[10px] font-mono text-cyan-300 block">
-                          JUDGES 5:21 • QUEEN OF LIGHT
-                        </span>
-                        <span className="text-[9px] text-slate-300 block">
-                          Burgundy-red hair • Tattooed arm • White+Gold Armor
-                        </span>
-                      </div>
+                        ⬆️ UPGRADE FORGE
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBattleDefeat(null);
+                          goToScreen('map');
+                        }}
+                        className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition cursor-pointer"
+                      >
+                        🗺️ CAMPAIGN MAP
+                      </button>
                     </div>
-
-                    <div className="text-right">
-                      <span className="font-mono font-black text-sm text-emerald-400 block">
-                        ❤️ {state.hp} / {state.maxHp} HP
-                      </span>
-                      <span className="text-[9px] font-mono text-amber-300 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-500/40">
-                        {state.crownUsed ? '👑 Crown Used' : '👑 Crown Ready'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Player HP Bar */}
-                  <div className="w-full h-3 bg-slate-950 rounded-full border border-emerald-950 overflow-hidden mb-3">
-                    <div 
-                      className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-300"
-                      style={{ width: `${Math.max(0, (state.hp / state.maxHp) * 100)}%` }}
-                    />
-                  </div>
-
-                  {/* Fellowship Roster Pills */}
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-slate-300">
-                    <span className="bg-amber-950/60 border border-amber-500/40 px-2 py-0.5 rounded text-amber-300">
-                      Samantha (Judges 5:21)
-                    </span>
-                    <span className="bg-cyan-950/60 border border-cyan-500/40 px-2 py-0.5 rounded text-cyan-300">
-                      Peter (Phil 4:13)
-                    </span>
-                    <span className="bg-blue-950/60 border border-blue-500/40 px-2 py-0.5 rounded text-blue-300">
-                      John (Mark 3:17)
-                    </span>
-                    <span className="bg-slate-900 border border-slate-700 px-2 py-0.5 rounded text-slate-300">
-                      Verses: {state.verses}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 mt-2 text-[10px] font-mono font-black">
-                    {(state.teamShield || 0) > 0 && (
-                      <span className="px-2 py-1 rounded-lg bg-cyan-950/80 border border-cyan-400/70 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.35)]">
-                        🛡️ CROWNED BARRIER {state.teamShield || 0}
-                      </span>
-                    )}
-                    {(state.armorTurns || 0) > 0 && (
-                      <span className="px-2 py-1 rounded-lg bg-blue-950/80 border border-blue-400/70 text-blue-200">
-                        ⚔️ AEGIS ARMOR {state.armorTurns || 0}T
-                      </span>
-                    )}
-                    {(state.radiantTurns || 0) > 0 && (
-                      <span className="px-2 py-1 rounded-lg bg-amber-950/80 border border-amber-300/70 text-amber-200 shadow-[0_0_12px_rgba(253,224,71,0.35)] animate-pulse">
-                        ✨ RADIANCE +25% ({state.radiantTurns || 0}T)
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Hand of Cards */}
-                <div className="bg-[#0a0f24] border border-slate-800 rounded-3xl p-3 sm:p-4">
-                  <div className="flex items-center justify-between mb-2.5 px-1">
-                    <span className="text-xs font-serif font-black text-amber-300">
-                      ✋ SCRIPTURE CARDS DECK
-                    </span>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      TAP CARD TO SELECT • SPACE TO PLAY
-                    </span>
-                  </div>
-
-                  {/* Cards Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[380px] overflow-y-auto pr-1">
-                    {battleHand.map((c) => {
-                      const isSelected = selectedCardId === c.id;
-                      const isCrownDisabled = c.id === 'crown' && state.crownUsed;
-
-                      return (
-                        <button
-                          type="button"
-                          key={c.id}
-                          disabled={isCrownDisabled || battlePhaseRef.current !== 'ready'}
-                          aria-pressed={isSelected}
-                          aria-label={`Select ${c.name}, costs ${c.cost} energy and deals ${c.dmg} damage`}
-                          onClick={() => handleSelectCard(c.id)}
-                          className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between select-none ${
-                            c.isLegendary
-                              ? 'bg-gradient-to-br from-amber-950/80 via-yellow-950/60 to-purple-950/80 border-amber-400'
-                              : 'bg-white text-slate-950 border-slate-200 hover:border-cyan-400'
-                          } ${
-                            isSelected 
-                              ? 'ring-4 ring-cyan-400 scale-[1.02] shadow-[0_0_20px_rgba(0,229,255,0.6)] !border-cyan-300' 
-                              : ''
-                          } ${
-                            isCrownDisabled ? 'opacity-40 cursor-not-allowed' : ''
-                          }`}
-                        >
-                          <div className="flex items-start gap-2.5">
-                            {c.image && (
-                              <img 
-                                src={c.image} 
-                                alt={c.name} 
-                                className="w-11 h-16 rounded-lg object-contain bg-[#05070F] border border-amber-400/80 shrink-0 shadow-sm" 
-                              />
-                            )}
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-start justify-between gap-1 mb-1">
-                                <b className={`text-xs font-serif font-black leading-tight truncate ${c.isLegendary ? 'text-amber-300' : 'text-slate-900'}`}>
-                                  {c.name}
-                                </b>
-                                <span className={`text-[10px] font-mono font-black px-1.5 py-0.5 rounded shrink-0 ${
-                                  c.isLegendary ? 'bg-amber-400 text-black' : 'bg-slate-900 text-white'
-                                }`}>
-                                  {c.cost} ⚡
-                                </span>
-                              </div>
-
-                              <p className={`text-[11px] italic mb-1 leading-snug line-clamp-2 ${c.isLegendary ? 'text-amber-100' : 'text-slate-700'}`}>
-                                &ldquo;{c.txt}&rdquo;
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="mt-2 pt-1.5 border-t border-slate-300/40 flex items-center justify-between text-[10px] font-mono">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className={`font-bold ${c.isLegendary ? 'text-cyan-300' : 'text-cyan-700'}`}>
-                                {c.dmg} DMG
-                              </span>
-                              {state.combo > 1 && (
-                                <span className="text-[9px] font-black text-amber-300 bg-amber-950/90 px-1 py-0.2 rounded border border-amber-500/50 shadow-sm animate-pulse">
-                                  ➔ {Math.round(c.dmg * (1.0 + Math.min(2.0, (state.combo - 1) * 0.25)))}
-                                </span>
-                              )}
-                            </div>
-                            <span className={c.isLegendary ? 'text-amber-200' : 'text-slate-500'}>
-                              {c.sound.toUpperCase()} FX
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Battle Controls Row */}
-                  <div className="grid grid-cols-2 gap-2 mt-3 pt-2 border-t border-slate-800">
-                    <button
-                      onClick={handlePlayCard}
-                      disabled={!selectedCardId || battlePhaseRef.current !== 'ready'}
-                      aria-label="Play the selected scripture card"
-                      className="py-3 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 disabled:opacity-40 text-black font-black text-xs sm:text-sm rounded-xl shadow-[0_0_15px_rgba(255,215,0,0.4)] transition cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <Zap size={16} />
-                      <span>
-                        PLAY SELECTED
-                            {selectedCardId && (
-                              <span className="ml-1 opacity-90 font-mono text-[11px]">
-                            ({Math.round((battleHand.find(c => c.id === selectedCardId)?.dmg || 0) * (1.0 + Math.min(2.0, Math.max(0, state.combo - 1) * 0.25)))} DMG)
-                              </span>
-                        )}
-                      </span>
-                    </button>
-
-                    <button
-                      onClick={handleDefend}
-                      disabled={battlePhaseRef.current !== 'ready'}
-                      aria-label="Defend and restore two energy"
-                      className="py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 text-black font-black text-xs sm:text-sm rounded-xl shadow-[0_0_15px_rgba(0,229,255,0.3)] transition cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <Shield size={16} />
-                      <span>DEFEND (+2 ⚡)</span>
-                    </button>
-                  </div>
-
-                  {/* v10.6 Boss Rush & Rewarded Ad Controls */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-                    <button
-                      onClick={handleBossRush}
-                      className="py-2.5 px-3 bg-gradient-to-r from-amber-500/20 to-purple-500/20 hover:from-amber-500/30 hover:to-purple-500/30 border border-amber-400/60 text-amber-300 font-black text-xs rounded-xl transition cursor-pointer"
-                    >
-                      🏆 BOSS RUSH ({state.bossRushProgress || 0}/3) → +500 &amp; GOLD PACK
-                    </button>
-
-                    <button
-                      onClick={handleWatchAd}
-                      disabled={adCooldownSec > 0}
-                      className="py-2.5 px-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl transition cursor-pointer"
-                    >
-                      {adCooldownSec > 0
-                        ? `⏳ AD COOLDOWN (${adCooldownSec}s)`
-                        : '📺 WATCH AD → +50 FRAGMENTS'}
-                    </button>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+            )}
+          </>
         )}
 
         {/* ========================================================
@@ -3463,88 +5198,23 @@ export default function App() {
         )}
 
         {/* ========================================================
-            SCREEN: SHOP (DEMO)
+            SCREEN: SHOP (UNIFIED MARKETPLACE)
         ======================================================== */}
         {state.screen === 'shop' && (
-          <div className="max-w-xl mx-auto w-full animate-fadeIn">
-            <h1 className="text-2xl sm:text-3xl font-serif font-black text-amber-400 tracking-wider">
-              🛒 FAITH COMMISSARY & SHOP
-            </h1>
-            <p className="text-xs text-cyan-300 font-mono mb-4">
-              Equip divine armaments and expand your Fellowship treasury (Demo mode)
-            </p>
-
-            <div className="space-y-3 mb-4">
-              {/* Light Pass */}
-              <div className="bg-[#0f1738] border border-amber-400/60 rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-serif font-black text-amber-300 text-sm">LIGHT PASS — 30 DAYS</span>
-                    <span className="text-[10px] font-mono bg-amber-400 text-black font-bold px-1.5 py-0.2 rounded">$4.99</span>
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1">
-                    +50% Fragments on all hunts, daily scripture verse card, Neon Cathedral suit
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleShopPurchase('Light Pass', 50)}
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-black font-black text-xs rounded-xl transition cursor-pointer whitespace-nowrap shadow"
-                >
-                  BUY (DEMO)
-                </button>
-              </div>
-
-              {/* Miracle Bundle */}
-              <div className="bg-[#131135] border border-purple-400/60 rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-serif font-black text-purple-300 text-sm">MIRACLE BUNDLE (SAVE 62%)</span>
-                    <span className="text-[10px] font-mono bg-purple-400 text-black font-bold px-1.5 py-0.2 rounded">$7.99</span>
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1">
-                    Light Pass + Hunter Blessing + 1,000 Fragments + Golden Pack
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleShopPurchase('Miracle Bundle', 200)}
-                  className="px-4 py-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-400 text-white font-black text-xs rounded-xl transition cursor-pointer whitespace-nowrap shadow"
-                >
-                  BUY (DEMO)
-                </button>
-              </div>
-
-              {/* 1000 Fragments */}
-              <div className="bg-[#0e1635] border border-cyan-400/60 rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-serif font-black text-cyan-300 text-sm">1,000 FAITH FRAGMENTS</span>
-                    <span className="text-[10px] font-mono bg-cyan-400 text-black font-bold px-1.5 py-0.2 rounded">$0.99</span>
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1">
-                    Instant injection of sacred currency for card upgrades
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleShopPurchase('1000 Fragments', 100)}
-                  className="px-4 py-2 bg-cyan-400 hover:bg-cyan-300 text-black font-black text-xs rounded-xl transition cursor-pointer whitespace-nowrap shadow"
-                >
-                  BUY (DEMO)
-                </button>
-              </div>
-            </div>
-
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800 flex items-center justify-between mb-4">
-              <span className="text-xs text-slate-400">Current Faith Fragments:</span>
-              <span className="font-mono font-black text-amber-300">💎 {state.fragments}</span>
-            </div>
-
-            <button
-              onClick={() => goToScreen('battle')}
-              className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition cursor-pointer"
-            >
-              ← RETURN TO BATTLE
-            </button>
-          </div>
+          <MarketplaceView
+            fragments={state.fragments}
+            inventory={state.inventory}
+            lightPassActive={Boolean(state.lightPassActive)}
+            onBuyPack={handleBuyCovenantPack}
+            onToggleEquip={handleToggleEquip}
+            packResult={packResultText}
+            onBuyBilling={handleBuyBilling}
+            billingMsg={billingMsg}
+            onWatchAd={handleWatchAd}
+            adMsg={adMsg}
+            adCooldownSec={adCooldownSec}
+            onOpenSettings={() => goToScreen('settings')}
+          />
         )}
 
         {/* ========================================================
@@ -3552,43 +5222,111 @@ export default function App() {
         ======================================================== */}
         {state.screen === 'victory' && (
           <div className="max-w-xl mx-auto w-full animate-fadeIn text-center">
-            <div className="inline-block bg-amber-400 text-black font-black text-xs px-3 py-1 rounded-full mb-3 shadow-[0_0_15px_rgba(255,215,0,0.5)]">
-              TRIUMPH ACHIEVED • IN LUMINE VERITAS
+            <div className="text-[11px] font-mono font-black tracking-[0.25em] text-amber-400 uppercase mb-1.5">
+              TRIUMPH ACHIEVED · IN LUMINE VERITAS
             </div>
 
             <h1 className="text-3xl sm:text-4xl font-serif font-black text-amber-300 tracking-wider mb-1">
               🏆 VICTORY!
             </h1>
-            <div className="text-sm font-mono text-cyan-300 tracking-widest uppercase mb-4">
-              MAY JESUS REIGN • COLOR RESTORED
+            <div className="text-xs font-mono text-cyan-300 tracking-widest uppercase mb-4">
+              MAY JESUS REIGN · {BATTLE_DIFFICULTIES[state.battleDifficulty || 'STANDARD'].label.toUpperCase()} · LEAD: {HERO_LEAD_PASSIVES[state.activeHeroId || 'samantha'].shortName.toUpperCase()}
             </div>
 
             <div className="bg-[#0f1738] border-2 border-amber-400 rounded-3xl p-5 shadow-[0_0_35px_rgba(255,215,0,0.3)] mb-4 space-y-4">
               <SamanthaCrownedPortrait size="md" />
 
+              {/* Commercial Tactical Rank Grade (S+ / S / A / B) + 3-Star Mastery */}
+              <div className="flex items-center justify-center gap-4">
+                <div
+                  className={`px-4 py-2 rounded-2xl border-2 text-center shadow-[0_0_24px_rgba(251,191,36,0.35)] ${
+                    (state.lastVictoryGrade || lastVictoryGradeInfo.grade) === 'S+'
+                      ? 'bg-gradient-to-br from-yellow-400/30 via-amber-500/20 to-cyan-500/20 border-yellow-300'
+                      : (state.lastVictoryGrade || lastVictoryGradeInfo.grade) === 'S'
+                      ? 'bg-amber-500/20 border-amber-400'
+                      : 'bg-cyan-500/15 border-cyan-400/70'
+                  }`}
+                >
+                  <div className="text-[9px] font-mono font-bold text-slate-300 uppercase tracking-widest">
+                    TACTICAL RANK
+                  </div>
+                  <div className="text-3xl font-serif font-black text-amber-300 leading-none my-0.5 drop-shadow-[0_0_12px_rgba(251,191,36,0.85)]">
+                    {state.lastVictoryGrade || lastVictoryGradeInfo.grade}
+                  </div>
+                  <div className="text-[9px] font-mono font-black text-cyan-200">
+                    {lastVictoryGradeInfo.label} · ×{lastVictoryGradeInfo.bonusMult.toFixed(2)} 💎
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center gap-1">
+                  <div className="flex items-center justify-center gap-1.5 text-2xl sm:text-3xl">
+                    {[1, 2, 3].map((star) => (
+                      <span
+                        key={star}
+                        className={
+                          star <= (state.lastVictoryStars || 3)
+                            ? 'text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.85)]'
+                            : 'text-slate-700'
+                        }
+                      >
+                        ★
+                      </span>
+                    ))}
+                  </div>
+                  <span className="text-[10px] font-mono text-emerald-300 font-bold tabular-nums">
+                    {state.lastVictoryStars || 3}/3 STARS · +{lastVictoryFragments.toLocaleString()} 💎
+                  </span>
+                </div>
+              </div>
+
               <div className="bg-slate-950/80 p-3 rounded-2xl border border-amber-500/30">
                 <span className="text-[11px] font-mono text-slate-400 uppercase tracking-widest block">
-                  FINAL FAITH SCORE
+                  FINAL FAITH SCORE · LV {state.level || 1} {getPlayerRankTitle(state.level || 1).toUpperCase()}
                 </span>
-                <span className="text-3xl sm:text-4xl font-mono font-black text-amber-400">
+                <span className="text-3xl sm:text-4xl font-mono font-black text-amber-400 tabular-nums">
                   {currentScore.toLocaleString()} PTS
-                </span>
-                <span className="text-[10px] text-cyan-300 font-mono block mt-1">
-                  Formula: (Valuation × Momentum) + (Security × 25) + (Verses × 500)
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs">
+              {/* Post-Battle Combat Analytics Telemetry */}
+              <div className="grid grid-cols-4 gap-1.5 text-xs tabular-nums">
+                <div className="bg-[#0b1332] p-2 rounded-xl border border-amber-500/30 text-center">
+                  <span className="text-[9px] font-mono text-slate-400 uppercase block">Total DMG</span>
+                  <span className="font-mono font-black text-amber-300 text-xs sm:text-sm">
+                    {battleDamageDealt.toLocaleString()}
+                  </span>
+                </div>
+                <div className="bg-[#0b1332] p-2 rounded-xl border border-cyan-500/30 text-center">
+                  <span className="text-[9px] font-mono text-slate-400 uppercase block">Synergies</span>
+                  <span className="font-mono font-black text-cyan-300 text-xs sm:text-sm">
+                    {battleSynergies}×
+                  </span>
+                </div>
+                <div className="bg-[#0b1332] p-2 rounded-xl border border-emerald-500/30 text-center">
+                  <span className="text-[9px] font-mono text-slate-400 uppercase block">Parries</span>
+                  <span className="font-mono font-black text-emerald-300 text-xs sm:text-sm">
+                    {battleParries}
+                  </span>
+                </div>
+                <div className="bg-[#0b1332] p-2 rounded-xl border border-fuchsia-500/30 text-center">
+                  <span className="text-[9px] font-mono text-slate-400 uppercase block">Weak/Brk</span>
+                  <span className="font-mono font-black text-fuchsia-300 text-xs sm:text-sm">
+                    {battleWeakpointHits}/{battleGuardBreaks}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
                 <div className="bg-[#121c45] p-2.5 rounded-xl border border-slate-700 flex justify-between">
-                  <span className="text-slate-400">Valuation</span>
-                  <span className="font-mono font-bold text-amber-300">{state.valuation}</span>
+                  <span className="text-slate-400">Fellowship Level</span>
+                  <span className="font-mono font-bold text-cyan-300">LV {state.level || 1}</span>
                 </div>
                 <div className="bg-[#121c45] p-2.5 rounded-xl border border-slate-700 flex justify-between">
-                  <span className="text-slate-400">Security</span>
-                  <span className="font-mono font-bold text-cyan-300">{state.security}</span>
+                  <span className="text-slate-400">Peak Combo</span>
+                  <span className="font-mono font-bold text-amber-300">{state.highestCombo || state.combo}×</span>
                 </div>
                 <div className="bg-[#121c45] p-2.5 rounded-xl border border-slate-700 flex justify-between">
-                  <span className="text-slate-400">Verses Played</span>
+                  <span className="text-slate-400">Verses Spoken</span>
                   <span className="font-mono font-bold text-slate-200">{state.verses}</span>
                 </div>
                 <div className="bg-[#121c45] p-2.5 rounded-xl border border-slate-700 flex justify-between">
@@ -3599,53 +5337,135 @@ export default function App() {
             </div>
 
             <div className="space-y-2.5">
+              {/* Turn-by-Turn Battle Replay Log Button */}
               <button
-                onClick={() => goToScreen('upgrades')}
-                className="w-full py-3.5 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 text-black font-black text-sm rounded-2xl shadow-lg transition cursor-pointer flex items-center justify-center gap-2"
+                type="button"
+                onClick={() => {
+                  soundEngine.click();
+                  setShowBattleReplay(true);
+                }}
+                className="w-full py-2.5 bg-[#111c40] hover:bg-[#192758] border border-cyan-400/50 text-cyan-200 font-black text-xs uppercase tracking-wider rounded-xl transition cursor-pointer flex items-center justify-center gap-2"
               >
-                <span>⬆️</span>
-                <span>SPEND FRAGMENTS IN UPGRADES</span>
+                <ScrollText size={14} />
+                <span>View Turn-by-Turn Battle Replay ({battleReplayEvents.length} Events)</span>
               </button>
 
+              {/* Opt-in 2x Victory Bonus (Scripture Reflection or Live Rewarded Video) */}
               <button
-                onClick={() => goToScreen('nodes')}
-                className="w-full py-3 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 text-black font-black text-xs rounded-2xl shadow transition cursor-pointer flex items-center justify-center gap-2"
+                onClick={handleWatchVictoryDoubleAd}
+                disabled={victoryDoubled}
+                className={`w-full py-3 rounded-2xl font-black text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 cursor-pointer border ${
+                  victoryDoubled
+                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 cursor-default'
+                    : 'bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 border-emerald-200 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.4)]'
+                }`}
               >
-                <span>🗺️</span>
-                <span>RETURN TO CAMPAIGN NODES</span>
+                <span>✨</span>
+                <span>
+                  {victoryDoubled
+                    ? t('doubleRewardClaimed')
+                    : `SCRIPTURE REFLECTION — CLAIM 2× BONUS (+${Math.max(250, lastVictoryFragments).toLocaleString()} 💎)`}
+                </span>
               </button>
 
-              <button
-                onClick={() => goToScreen('board')}
-                className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-2"
-              >
-                <Trophy size={14} />
-                <span>GLOBAL BOARD & RECORDS</span>
-              </button>
+              {state.gauntletActive ? (
+                <div className="space-y-2">
+                  <button
+                    onClick={() => startGauntlet((state.gauntletWave || 1) + 1, state.activeRelics || [])}
+                    className="w-full py-3.5 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm rounded-2xl shadow-[0_0_25px_rgba(251,191,36,0.45)] transition cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <span>♾️</span>
+                    <span>
+                      {t('nextWave')} (W{(state.gauntletWave || 1) + 1} · {(state.activeRelics || []).length} RELICS)
+                    </span>
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => goToScreen('upgrades')}
+                      className="py-3 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 text-black font-black text-xs rounded-xl shadow transition cursor-pointer"
+                    >
+                      ⬆️ {t('upgradeForge')}
+                    </button>
+                    <button
+                      onClick={() => goToScreen('home')}
+                      className="py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                    >
+                      🏠 {t('navHome')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      onClick={() => startBattle(Math.min(6, (state.chapter || 1) + 1))}
+                      className="py-3.5 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 text-black font-black text-sm rounded-2xl shadow-lg transition cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <span>⚔️</span>
+                      <span>{state.chapter < 6 ? `CHAPTER ${state.chapter + 1}` : t('rematch')}</span>
+                    </button>
+                    <button
+                      onClick={() => startGauntlet(1, [])}
+                      className="py-3.5 bg-[#1a1340] hover:bg-[#231954] border border-purple-400/60 text-purple-200 font-black text-sm rounded-2xl shadow transition cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <span>♾️</span>
+                      <span>{t('endlessGauntlet')}</span>
+                    </button>
+                  </div>
+
+                  <button
+                    onClick={() => goToScreen('upgrades')}
+                    className="w-full py-3 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 text-black font-black text-xs rounded-2xl shadow transition cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <span>⬆️</span>
+                    <span>{t('spendUpgrades')}</span>
+                  </button>
+
+                  <button
+                    onClick={() => goToScreen('board')}
+                    className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <Trophy size={14} />
+                    <span>GLOBAL BOARD &amp; RECORDS</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
       </main>
 
-      {/* Real-Time Dodge Timing Bar Modal */}
-      {isDodging && (
-        <DodgeBar
-          incomingDamage={pendingEnemyDamage}
-          onDodgeComplete={handleDodgeComplete}
-        />
-      )}
+      {/* Google Ads / Unity Ads Verified Rewarded Video Player Modal */}
+      <RewardedAdModal
+        isOpen={Boolean(activeAdModal)}
+        providerLabel={activeAdModal?.providerLabel || 'Google Ads / Unity Ads'}
+        placement={activeAdModal?.placement || 'rewarded_fragments'}
+        rewardLabel={activeAdModal?.rewardLabel || '+150 💎 Faith Fragments'}
+        onComplete={() => {
+          if (activeAdModal) {
+            grantMediatedAdReward(
+              activeAdModal.rewardFragments,
+              activeAdModal.providerLabel,
+              activeAdModal.isVictoryDoubler
+            );
+          }
+          setActiveAdModal(null);
+        }}
+        onCancel={() => {
+          soundEngine.click();
+          setActiveAdModal(null);
+        }}
+      />
 
       {/* Quick-Time Verse Reflex Challenge Modal */}
       {showQte && (
         <QuickTimeVerse
           onSuccess={() => {
-            if (battlePhaseRef.current !== 'qte') return;
-            const card = battleHand.find(c => c.id === selectedCardId);
+            const card = playableHand.find(c => c.id === selectedCardId) || BATTLE_CARDS.find(c => c.id === selectedCardId) || BATTLE_CARDS[0];
             if (card) executeCardPlay(card, true);
           }}
           onExpire={() => {
-            if (battlePhaseRef.current !== 'qte') return;
-            const card = battleHand.find(c => c.id === selectedCardId);
+            const card = playableHand.find(c => c.id === selectedCardId) || BATTLE_CARDS.find(c => c.id === selectedCardId) || BATTLE_CARDS[0];
             if (card) executeCardPlay(card, false);
           }}
         />
@@ -3823,11 +5643,44 @@ export default function App() {
         </div>
       )}
 
-      {/* Persistent Legal & Compliance Footer on Every Screen */}
-      <Footer 
-        onOpenPrivacy={() => { setSettingsInitialTab('privacy'); setShowSettings(true); }}
-        onOpenSettings={() => { setSettingsInitialTab('settings'); setShowSettings(true); }}
+      {/* Turn-by-Turn Battle Replay Telemetry Modal */}
+      <BattleReplayModal
+        isOpen={showBattleReplay}
+        onClose={() => setShowBattleReplay(false)}
+        events={battleReplayEvents}
+        summary={{
+          bossName: state.activeGhostName
+            ? `Ghost ${state.activeGhostName}`
+            : (CHAPTER_BOSSES[state.chapter] || CHAPTER_BOSSES[1]).name,
+          leadHero: HERO_LEAD_PASSIVES[state.activeHeroId || 'samantha'].shortName,
+          difficulty: BATTLE_DIFFICULTIES[state.battleDifficulty || 'STANDARD'].label,
+          totalDamage: battleDamageDealt,
+          synergies: battleSynergies,
+          parries: battleParries,
+          stars: state.lastVictoryStars || 3,
+        }}
       />
+
+      {/* Interactive Combat Quick Guide Modal (Opt-In via Header ? or Settings) */}
+      <QuickGuideModal
+        isOpen={showQuickGuide}
+        onClose={() => setShowQuickGuide(false)}
+        onStartFirstBattle={() => {
+          setShowQuickGuide(false);
+          startBattle(state.chapter || 1);
+        }}
+      />
+
+      {/* Offline Status Toast Banner (PWA Network Resilience) */}
+      <OfflineIndicator />
+
+      {/* Persistent Legal & Compliance Footer (hidden during active Battle for zero-scroll single-screen combat) */}
+      {state.screen !== 'battle' && (
+        <Footer 
+          onOpenPrivacy={() => { setSettingsInitialTab('privacy'); setShowSettings(true); }}
+          onOpenSettings={() => { setSettingsInitialTab('settings'); setShowSettings(true); }}
+        />
+      )}
     </div>
   );
 }

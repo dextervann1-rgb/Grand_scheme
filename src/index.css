@@ -313,6 +313,587 @@
   animation: floatCombatNumber 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* ============================================================
+   1v1 DUEL ARENA: FLYING CARD & MAXIMUM IMPACT VFX SYSTEM
+   ============================================================ */
+
+/* Chosen Card Flight: Left Hero -> Windup -> High-Velocity Arc Across Center -> Slam Right Boss */
+@keyframes cardLaunchFlight {
+  0% {
+    opacity: 0;
+    transform: translate(-185%, 24%) scale(0.62) rotate(-18deg);
+    filter: brightness(1.3) drop-shadow(0 0 18px var(--fx-glow, #fbbf24));
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-125%, -10%) scale(1.06) rotate(-10deg);
+    filter: brightness(1.55) drop-shadow(0 0 32px var(--fx-glow, #fbbf24));
+  }
+  38% {
+    opacity: 1;
+    transform: translate(-12%, -26%) scale(1.18) rotate(3deg);
+    filter: brightness(1.85) drop-shadow(0 0 48px var(--fx-glow, #fbbf24)) drop-shadow(0 0 22px #ffffff);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(118%, -4%) scale(1.12) rotate(14deg);
+    filter: brightness(2.2) drop-shadow(0 0 56px var(--fx-glow, #fbbf24)) drop-shadow(0 0 28px #ffffff);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(152%, 2%) scale(1.38) rotate(18deg);
+    filter: brightness(3.1) drop-shadow(0 0 70px #ffffff) drop-shadow(0 0 45px var(--fx-glow, #fbbf24));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(168%, 0%) scale(1.85) rotate(24deg);
+    filter: brightness(3.6) blur(3px);
+  }
+}
+
+/* Luminous Afterimage Ghost Trail following flying card */
+@keyframes cardGhostTrail {
+  0% {
+    opacity: 0;
+    transform: translate(-195%, 22%) scale(0.55) rotate(-20deg);
+  }
+  25% {
+    opacity: 0.55;
+    transform: translate(-110%, -14%) scale(0.95) rotate(-8deg);
+  }
+  65% {
+    opacity: 0.45;
+    transform: translate(75%, -10%) scale(1.05) rotate(10deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(150%, 0%) scale(1.3) rotate(16deg);
+  }
+}
+
+/* High-Velocity Elemental Comet Beam Sweeping Across Center Space */
+@keyframes energyTrailSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-60%) scaleX(0.15) scaleY(0.5);
+  }
+  22% {
+    opacity: 0.95;
+    transform: translateX(-12%) scaleX(0.95) scaleY(1.1);
+  }
+  62% {
+    opacity: 1;
+    transform: translateX(18%) scaleX(1.35) scaleY(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(58%) scaleX(0.4) scaleY(0.3);
+  }
+}
+
+/* Twin Expanding Impact Shockwaves on Enemy Boss Card */
+@keyframes impactShockwavePrimary {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.15);
+  }
+  45% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.35);
+  }
+}
+
+@keyframes impactShockwaveSecondary {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.8);
+  }
+}
+
+/* Blazing Cross-Slash Energy Blades */
+@keyframes impactCrossSlashA {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-38deg) scaleX(0.1) scaleY(0.4);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-38deg) scaleX(1.25) scaleY(1.3);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-38deg) scaleX(1.65) scaleY(0.15);
+  }
+}
+
+@keyframes impactCrossSlashB {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(38deg) scaleX(0.1) scaleY(0.4);
+  }
+  32% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(38deg) scaleX(1.25) scaleY(1.3);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(38deg) scaleX(1.65) scaleY(0.15);
+  }
+}
+
+/* Blinding Core Impact Flash */
+@keyframes impactCoreFlash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.35);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.0);
+  }
+}
+
+/* Radial Elemental Spark Shards */
+@keyframes impactParticleBurst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate(0px, 0px) rotate(var(--rot, 0deg)) scale(1.25);
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(var(--tx, 80px), var(--ty, -60px)) rotate(calc(var(--rot, 0deg) + 120deg)) scale(0.15);
+  }
+}
+
+/* Giant Oversized Damage Slam Popup */
+@keyframes impactDamagePop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.45);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.35);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -26px) scale(1.06);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -44px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -66px) scale(0.88);
+  }
+}
+
+/* Enemy Boss Counter-Strike Dark Gloom Projectile (Right -> Left) */
+@keyframes enemyCounterBeam {
+  0% {
+    opacity: 0;
+    transform: translate(155%, -8%) scale(0.55) rotate(12deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(95%, -14%) scale(1.15) rotate(5deg);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-115%, 4%) scale(1.25) rotate(-8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-165%, 8%) scale(1.7) rotate(-14deg);
+  }
+}
+
+@keyframes arenaRuneSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes arenaRuneReverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes arenaEmberFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.6);
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-64px) scale(1.1);
+  }
+}
+
+@keyframes targetBeamPulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scaleX(0.96);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scaleX(1.02);
+  }
+}
+
+.fx-card-flight {
+  animation: cardLaunchFlight 0.62s cubic-bezier(0.22, 0.95, 0.36, 1) forwards;
+  will-change: transform, opacity, filter;
+}
+
+.fx-card-ghost-1 {
+  animation: cardGhostTrail 0.62s cubic-bezier(0.22, 0.95, 0.36, 1) 0.04s forwards;
+  will-change: transform, opacity;
+}
+
+.fx-card-ghost-2 {
+  animation: cardGhostTrail 0.62s cubic-bezier(0.22, 0.95, 0.36, 1) 0.085s forwards;
+  will-change: transform, opacity;
+}
+
+.fx-energy-trail {
+  animation: energyTrailSweep 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.fx-shockwave-1 {
+  animation: impactShockwavePrimary 0.56s cubic-bezier(0.12, 0.85, 0.25, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.fx-shockwave-2 {
+  animation: impactShockwaveSecondary 0.68s cubic-bezier(0.12, 0.85, 0.25, 1) 0.08s forwards;
+  will-change: transform, opacity;
+}
+
+.fx-slash-a {
+  animation: impactCrossSlashA 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.fx-slash-b {
+  animation: impactCrossSlashB 0.46s cubic-bezier(0.16, 1, 0.3, 1) 0.06s forwards;
+  will-change: transform, opacity;
+}
+
+.fx-core-flash {
+  animation: impactCoreFlash 0.45s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.fx-particle {
+  animation: impactParticleBurst 0.64s cubic-bezier(0.12, 0.82, 0.22, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.fx-damage-pop {
+  animation: impactDamagePop 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.fx-enemy-counter {
+  animation: enemyCounterBeam 0.54s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.fx-rune-spin {
+  animation: arenaRuneSpin 24s linear infinite;
+}
+
+.fx-rune-reverse {
+  animation: arenaRuneReverse 18s linear infinite;
+}
+
+.fx-ember {
+  animation: arenaEmberFloat 3.6s ease-in-out infinite;
+}
+
+.fx-target-beam {
+  animation: targetBeamPulse 1.4s ease-in-out infinite;
+}
+
+/* ============================================================
+   PROCEDURAL BOSS WARNING BATTLE-START CINEMATIC INTRO
+   ============================================================ */
+
+@keyframes bossIntroBarTop {
+  0% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bossIntroBarBottom {
+  0% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bossIntroHazardScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-25%);
+  }
+}
+
+@keyframes bossIntroHazardScrollReverse {
+  0% {
+    transform: translateX(-25%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes bossIntroPortraitSlam {
+  0% {
+    opacity: 0;
+    transform: translateX(48px) scale(1.18);
+    filter: brightness(2) contrast(1.25);
+  }
+  55% {
+    opacity: 1;
+    transform: translateX(-4px) scale(0.98);
+    filter: brightness(1.15) contrast(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: brightness(1) contrast(1);
+  }
+}
+
+@keyframes bossIntroTextReveal {
+  0% {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes bossIntroScanline {
+  0% {
+    transform: translateY(-20px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.75;
+  }
+  85% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateY(320px);
+    opacity: 0;
+  }
+}
+
+@keyframes bossIntroProgressSweep {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.boss-intro-bar-top {
+  animation: bossIntroBarTop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.boss-intro-bar-bottom {
+  animation: bossIntroBarBottom 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.boss-intro-hazard-scroll {
+  animation: bossIntroHazardScroll 3.2s linear infinite;
+  will-change: transform;
+}
+
+.boss-intro-hazard-scroll-reverse {
+  animation: bossIntroHazardScrollReverse 3.2s linear infinite;
+  will-change: transform;
+}
+
+.boss-intro-portrait {
+  animation: bossIntroPortraitSlam 0.52s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+  will-change: transform, opacity, filter;
+}
+
+.boss-intro-text {
+  animation: bossIntroTextReveal 0.44s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
+  will-change: transform, opacity;
+}
+
+.boss-intro-scanline {
+  animation: bossIntroScanline 1.6s ease-in-out 0.3s infinite;
+  will-change: transform, opacity;
+}
+
+.boss-intro-progress {
+  animation: bossIntroProgressSweep 2.1s linear 0.15s both;
+  will-change: transform;
+}
+
+@keyframes foilShimmerSweep {
+  0% {
+    transform: translateX(-140%) skewX(-24deg);
+  }
+  45%,
+  100% {
+    transform: translateX(260%) skewX(-24deg);
+  }
+}
+
+@keyframes arenaBreathPan {
+  0%,
+  100% {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.08) translate3d(0, -1.5%, 0);
+  }
+}
+
+@keyframes feverRimPulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 28px rgba(251, 191, 36, 0.28), 0 12px 45px rgba(0, 0, 0, 0.78);
+  }
+  50% {
+    box-shadow: inset 0 0 54px rgba(34, 211, 238, 0.36), 0 12px 52px rgba(251, 191, 36, 0.26);
+  }
+}
+
+@keyframes staggerRingPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 22px rgba(251, 191, 36, 0.55), inset 0 0 18px rgba(251, 191, 36, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 42px rgba(251, 191, 36, 0.95), inset 0 0 32px rgba(254, 240, 138, 0.6);
+  }
+}
+
+.fx-foil-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: foilShimmerSweep 3.8s ease-in-out infinite;
+}
+
+.fx-arena-pan {
+  animation: arenaBreathPan 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fx-fever-aura {
+  animation: feverRimPulse 2.1s ease-in-out infinite;
+}
+
+.fx-stagger-pulse {
+  animation: staggerRingPulse 0.95s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-card-flight,
+  .fx-card-ghost-1,
+  .fx-card-ghost-2,
+  .fx-energy-trail,
+  .fx-shockwave-1,
+  .fx-shockwave-2,
+  .fx-slash-a,
+  .fx-slash-b,
+  .fx-core-flash,
+  .fx-particle,
+  .fx-damage-pop,
+  .fx-enemy-counter,
+  .fx-rune-spin,
+  .fx-rune-reverse,
+  .fx-ember,
+  .fx-target-beam,
+  .fx-arena-pan,
+  .fx-fever-aura,
+  .fx-stagger-pulse,
+  .fx-foil-shimmer::after,
+  .sprite-hero-idle,
+  .boss-intro-bar-top,
+  .boss-intro-bar-bottom,
+  .boss-intro-hazard-scroll,
+  .boss-intro-hazard-scroll-reverse,
+  .boss-intro-portrait,
+  .boss-intro-text,
+  .boss-intro-scanline,
+  .boss-intro-progress,
+  .shake,
+  .flash,
+  .animate-pulse,
+  .animate-ping,
+  .animate-bounce {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+button:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
 /* Custom slick dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

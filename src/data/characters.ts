@@ -1,4 +1,4 @@
-import { EnemyBoss, DailyMission, Achievement } from '../types';
+import { EnemyBoss, DailyMission, Achievement, BattleDifficulty, HeroLeadId } from '../types';
 
 export interface FellowshipHero {
   id: string;
@@ -113,6 +113,146 @@ export const CHAPTER_BOSSES: Record<number, EnemyBoss> = {
     attackPower: 180,
     quote: 'All kingdoms bow to the shadow... unless Jesus reigns!',
   },
+  4: {
+    id: 'malakor',
+    name: 'MALAKOR, CHOIR OF ASH',
+    title: 'Chapter 4 · The Obsidian Nave',
+    chapter: 4,
+    hp: 8500,
+    maxHp: 8500,
+    shield: 1600,
+    maxShield: 1600,
+    attackPower: 215,
+    quote: 'The shattered stained glass echoes only the dirge of ash!',
+  },
+  5: {
+    id: 'vespera',
+    name: 'VESPERA, BELL-BREAKER',
+    title: 'Chapter 5 · Iron Bell Foundry',
+    chapter: 5,
+    hp: 11500,
+    maxHp: 11500,
+    shield: 2100,
+    maxShield: 2100,
+    attackPower: 250,
+    quote: 'Every resonance tower tolls the breaking of your fellowship!',
+  },
+  6: {
+    id: 'archon_null',
+    name: 'ARCHON NULL, SOVEREIGN OF GLOOM',
+    title: 'Chapter 6 · Sanctum of the Omega Crown',
+    chapter: 6,
+    hp: 15000,
+    maxHp: 15000,
+    shield: 2800,
+    maxShield: 2800,
+    attackPower: 295,
+    quote: 'At the apex of the neon cathedral, only one Crown shall remain!',
+  },
+};
+
+export interface HeroLeadPassive {
+  id: HeroLeadId;
+  shortName: string;
+  displayName: string;
+  title: string;
+  verseRef: string;
+  passiveTitle: string;
+  passiveDesc: string;
+  shortPerk: string;
+  accentClass: string;
+  borderClass: string;
+}
+
+export const HERO_LEAD_PASSIVES: Record<HeroLeadId, HeroLeadPassive> = {
+  samantha: {
+    id: 'samantha',
+    shortName: 'SAMANTHA',
+    displayName: 'Samantha the Warden',
+    title: 'CROWNED QUEEN OF LIGHT',
+    verseRef: 'Judges 5:21',
+    passiveTitle: 'Warden Aegis',
+    passiveDesc: 'Start every battle with +150 Aegis Shield and +20% stronger Shield & Judges cards.',
+    shortPerk: '+150 Aegis · +20% Shield',
+    accentClass: 'text-amber-300',
+    borderClass: 'border-amber-400/85',
+  },
+  peter: {
+    id: 'peter',
+    shortName: 'BIG BEASTIE',
+    displayName: 'Big Beastie / Peter',
+    title: 'THE BEAM SHATTERER',
+    verseRef: 'Philippians 4:13',
+    passiveTitle: 'Rock Breaker Might',
+    passiveDesc: '+200 Max HP and +25% bonus DMG on Philippians 4:13 & Boss Shield shatters.',
+    shortPerk: '+200 HP · +25% Shatter',
+    accentClass: 'text-cyan-300',
+    borderClass: 'border-cyan-400/85',
+  },
+  john: {
+    id: 'john',
+    shortName: 'JOHN THUNDER',
+    displayName: 'John Thunderer',
+    title: 'SON OF THUNDER',
+    verseRef: 'Mark 3:17',
+    passiveTitle: 'Boanerges Surge',
+    passiveDesc: '+20% Thunder & Chain Synergy DMG and +10% bonus Faith Overdrive charge per card.',
+    shortPerk: '+20% Chain · +10% OD',
+    accentClass: 'text-sky-300',
+    borderClass: 'border-sky-400/85',
+  },
+  silas: {
+    id: 'silas',
+    shortName: 'SILAS',
+    displayName: 'Silas Unchained',
+    title: 'MIDNIGHT BREAKER',
+    verseRef: 'Acts 16:26',
+    passiveTitle: 'Midnight Ambush',
+    passiveDesc: 'Start Turn 1 with +1⚡ Bonus Energy and deal +15% Crit & Holy Fire Burn damage.',
+    shortPerk: '+1⚡ Turn 1 · +15% Burn',
+    accentClass: 'text-orange-300',
+    borderClass: 'border-orange-400/85',
+  },
+};
+
+export interface DifficultyModifier {
+  id: BattleDifficulty;
+  label: string;
+  bossHpMult: number;
+  bossAtkMult: number;
+  rewardMult: number;
+  xpMult: number;
+  summary: string;
+}
+
+export const BATTLE_DIFFICULTIES: Record<BattleDifficulty, DifficultyModifier> = {
+  STANDARD: {
+    id: 'STANDARD',
+    label: 'Standard',
+    bossHpMult: 1.0,
+    bossAtkMult: 1.0,
+    rewardMult: 1.0,
+    xpMult: 1.0,
+    summary: '1× Boss · 1× Rewards',
+  },
+  HEROIC: {
+    id: 'HEROIC',
+    label: 'Heroic',
+    bossHpMult: 1.35,
+    bossAtkMult: 1.2,
+    rewardMult: 1.5,
+    xpMult: 1.5,
+    summary: '1.35× HP · 1.5× 💎 & XP',
+  },
+  OMEGA: {
+    id: 'OMEGA',
+    label: 'Omega',
+    bossHpMult: 1.75,
+    bossAtkMult: 1.35,
+    rewardMult: 2.25,
+    xpMult: 2.0,
+    summary: '1.75× HP · 2.25× 💎 & 2× XP',
+  },
 };
 
 export const INITIAL_MISSIONS: DailyMission[] = [
@@ -139,10 +279,30 @@ export const INITIAL_MISSIONS: DailyMission[] = [
   {
     id: 'm3',
     title: 'Swift Reflexes',
-    description: 'Execute a PERFECT Real-Time Dodge during an incoming attack',
+    description: 'Execute a PERFECT Shield Parry during an incoming attack',
     target: 1,
     current: 0,
     reward: 120,
+    completed: false,
+    claimed: false,
+  },
+  {
+    id: 'm4',
+    title: 'Scripture Chain Tactician',
+    description: 'Trigger 3 Scripture Synergy Chains in battle',
+    target: 3,
+    current: 0,
+    reward: 150,
+    completed: false,
+    claimed: false,
+  },
+  {
+    id: 'm5',
+    title: 'Omega Challenger',
+    description: 'Win an Endless Omega Gauntlet wave or Verified Ghost Duel',
+    target: 1,
+    current: 0,
+    reward: 180,
     completed: false,
     claimed: false,
   },
@@ -166,7 +326,7 @@ export const INITIAL_ACHIEVEMENTS: Achievement[] = [
   {
     id: 'a3',
     title: 'Perfect Timing x5',
-    description: 'Perform 5 Perfect Dodges against enemy attacks',
+    description: 'Perform 5 Perfect Shield Parries against enemy attacks',
     icon: '⚡',
     unlocked: false,
   },
@@ -189,6 +349,27 @@ export const INITIAL_ACHIEVEMENTS: Achievement[] = [
     title: 'High Valuation',
     description: 'Surpass 2,000 Valuation through strategic treasury management',
     icon: '📈',
+    unlocked: false,
+  },
+  {
+    id: 'a7',
+    title: 'Omega Sovereign Slayer',
+    description: 'Defeat Chapter 6 Archon Null at the Sanctum of the Omega Crown',
+    icon: '👑',
+    unlocked: false,
+  },
+  {
+    id: 'a8',
+    title: 'Gauntlet Veteran',
+    description: 'Reach Wave 5 or higher in the Endless Omega Gauntlet',
+    icon: '♾️',
+    unlocked: false,
+  },
+  {
+    id: 'a9',
+    title: 'Covenant Chain Master',
+    description: 'Unleash 10 Scripture Synergy Chains across battles',
+    icon: '🔗',
     unlocked: false,
   },
 ];
