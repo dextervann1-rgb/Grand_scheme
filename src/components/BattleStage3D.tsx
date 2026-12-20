@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { ElementWeakpoint, TacticalStance } from '../types';
+import type { BoardLaneId, BoardLaneOwner, ElementWeakpoint, TacticalStance } from '../types';
 
 export type StageTheme = 'gold' | 'cyan' | 'violet' | 'crimson' | 'orange';
 
@@ -25,6 +25,12 @@ interface BattleStage3DProps {
   enemyStrikeId: number;
   reactionPulseId?: number;
   executionPulseId?: number;
+  boardLanes?: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner];
+  activeLaneIndex?: BoardLaneId;
+  bossTargetLane?: BoardLaneId;
+  boardPulseId?: number;
+  reactiveTrapActive?: boolean;
+  reactiveClashPulseId?: number;
   weakpoint: ElementWeakpoint;
   pointerX?: number;
   pointerY?: number;
@@ -58,6 +64,7 @@ const _targetColor = new THREE.Color();
 const _targetWeakColor = new THREE.Color();
 const _bossLightColor = new THREE.Color();
 const _stanceColor = new THREE.Color();
+const _laneTargetColor = new THREE.Color();
 
 interface ShardSpec {
   angle: number;
@@ -174,6 +181,12 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
   enemyStrikeId,
   reactionPulseId = 0,
   executionPulseId = 0,
+  boardLanes = ['HERO', 'NEUTRAL', 'CORRUPTED'],
+  activeLaneIndex = 1,
+  bossTargetLane = 0,
+  boardPulseId = 0,
+  reactiveTrapActive = false,
+  reactiveClashPulseId = 0,
   weakpoint,
   pointerX = 0,
   pointerY = 0,
@@ -199,6 +212,12 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     enemyStrikeId,
     reactionPulseId,
     executionPulseId,
+    boardLanes,
+    activeLaneIndex,
+    bossTargetLane,
+    boardPulseId,
+    reactiveTrapActive,
+    reactiveClashPulseId,
     weakpoint,
     pointerX,
     pointerY,
@@ -225,6 +244,12 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
       enemyStrikeId,
       reactionPulseId,
       executionPulseId,
+      boardLanes,
+      activeLaneIndex,
+      bossTargetLane,
+      boardPulseId,
+      reactiveTrapActive,
+      reactiveClashPulseId,
       weakpoint,
       pointerX,
       pointerY,
@@ -249,6 +274,12 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     enemyStrikeId,
     reactionPulseId,
     executionPulseId,
+    boardLanes,
+    activeLaneIndex,
+    bossTargetLane,
+    boardPulseId,
+    reactiveTrapActive,
+    reactiveClashPulseId,
     weakpoint,
     pointerX,
     pointerY,
@@ -770,6 +801,95 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     reactionVortexGroup.position.set(1.92, 0.18, 0.7);
     scene.add(reactionVortexGroup);
 
+    // 4F. Dynamic 3-Lane Sanctuary Board Control Composite 3D Conduits (Vanguard / Altar / Bastion)
+    const LANE_X: [number, number, number] = [-1.06, 0.0, 1.06];
+    const LANE_Z: [number, number, number] = [0.32, 0.48, 0.32];
+    const laneConduits: Array<{
+      group: THREE.Group;
+      crystal: THREE.Mesh;
+      crystalMat: THREE.MeshStandardMaterial;
+      ring: THREE.Mesh;
+      ringMat: THREE.MeshBasicMaterial;
+    }> = [];
+    const lanePedestalGeo = new THREE.CylinderGeometry(0.24, 0.32, 0.14, 8);
+    const lanePedestalMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.72,
+      metalness: 0.28,
+    });
+    const laneCrystalGeo = new THREE.OctahedronGeometry(0.14, 0);
+    const laneRingGeo = new THREE.TorusGeometry(0.28, 0.022, 8, 28);
+
+    for (let i = 0; i < 3; i++) {
+      const group = new THREE.Group();
+      const pedestal = new THREE.Mesh(lanePedestalGeo, lanePedestalMat);
+      pedestal.position.y = 0.07;
+      group.add(pedestal);
+
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 1.4,
+        roughness: 0.16,
+        metalness: 0.72,
+      });
+      const crystal = new THREE.Mesh(laneCrystalGeo, crystalMat);
+      crystal.position.y = 0.36;
+      group.add(crystal);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(laneRingGeo, ringMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.16;
+      group.add(ring);
+
+      group.position.set(LANE_X[i], -1.82, LANE_Z[i]);
+      scene.add(group);
+      laneConduits.push({ group, crystal, crystalMat, ring, ringMat });
+    }
+
+    // Lane Capture / Purify Vertical Conduit Beam
+    const laneBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const laneBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.36, 4.8, 12, 1, true), laneBeamMat);
+    laneBeamMesh.position.set(0, 0.45, 0.42);
+    scene.add(laneBeamMesh);
+
+    // 4G. Hero Reactive Counter-Seal Halo + Clash Wave
+    const trapSealMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const trapSealRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.035, 8, 6), trapSealMat);
+    trapSealRing.position.set(-2.15, 0.1, 0.55);
+    scene.add(trapSealRing);
+
+    const clashWaveMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const clashWaveMesh = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.065, 10, 40), clashWaveMat);
+    clashWaveMesh.position.set(0, 0.15, 0.72);
+    scene.add(clashWaveMesh);
+
     // =========================================================================
     // 5. INSTANCED 3D SACRED LIGHT SHARDS + BALLISTIC SPARK FOUNTAIN
     // =========================================================================
@@ -911,10 +1031,14 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
     let lastEnemyId = stateRef.current.enemyStrikeId;
     let lastReactionId = stateRef.current.reactionPulseId || 0;
     let lastExecutionId = stateRef.current.executionPulseId || 0;
+    let lastBoardPulseId = stateRef.current.boardPulseId || 0;
+    let lastClashPulseId = stateRef.current.reactiveClashPulseId || 0;
     let lanceProgress = 1;
     let tagBeamProgress = 1;
     let shieldBreakProgress = 1;
     let reactionProgress = 1;
+    let laneBeamProgress = 1;
+    let clashProgress = 1;
     let shockProgress = 1;
     let pillarProgress = 1;
     let boltProgress = 1;
@@ -1023,6 +1147,37 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
         cameraFovKick = 4.6;
         cameraRollKick = -0.052;
         spawnImpactSparks(1.95, 0.25, 0xfde047, 1.65);
+      }
+
+      // Detect Board Lane Capture / Purify / Dominion Surge -> Erupt Vertical Beam at Active Conduit!
+      if ((s.boardPulseId || 0) !== lastBoardPulseId && (s.boardPulseId || 0) > 0) {
+        lastBoardPulseId = s.boardPulseId || 0;
+        laneBeamProgress = 0;
+        const laneIdx = s.activeLaneIndex ?? 1;
+        const lx = LANE_X[laneIdx];
+        const lz = LANE_Z[laneIdx];
+        laneBeamMesh.position.set(lx, 0.45, lz);
+        const lanesArr = s.boardLanes || ['HERO', 'NEUTRAL', 'CORRUPTED'];
+        const isDom = lanesArr.every((o) => o === 'HERO');
+        const beamHex = isDom ? 0xfde047 : 0x38bdf8;
+        laneBeamMat.color.setHex(beamHex);
+        floorRippleProgress = 0;
+        shaderFloorMat.uniforms.uRippleOrigin.value.set(lx, lz);
+        spawnImpactSparks(lx, -1.2, beamHex, isDom ? 1.5 : 1.05);
+      }
+
+      // Detect Reactive Counter-Trap Clash Reversal -> Center Cyan-Gold Shockwave + Camera Kick!
+      if ((s.reactiveClashPulseId || 0) !== lastClashPulseId && (s.reactiveClashPulseId || 0) > 0) {
+        lastClashPulseId = s.reactiveClashPulseId || 0;
+        clashProgress = 0;
+        boltProgress = 0;
+        floorRippleProgress = 0;
+        shaderFloorMat.uniforms.uRippleOrigin.value.set(0.0, 0.45);
+        boltMat.color.setHex(0x22d3ee);
+        cameraKick = 0.28;
+        cameraFovKick = 2.6;
+        cameraRollKick = 0.032;
+        spawnImpactSparks(0.0, 0.15, 0x22d3ee, 1.35);
       }
 
       const speedMult = s.isStaggered ? 0.35 : s.isFever ? 1.95 : s.isPhase2 ? 1.45 : 1.0;
@@ -1243,6 +1398,73 @@ export const BattleStage3D: React.FC<BattleStage3DProps> = ({
       } else {
         reactionRingAMat.opacity = 0;
         reactionRingBMat.opacity = 0;
+      }
+
+      // 3D Dynamic Board Control Conduits (Vanguard / Altar / Bastion)
+      const lanesState = s.boardLanes || ['HERO', 'NEUTRAL', 'CORRUPTED'];
+      const activeIdx = s.activeLaneIndex ?? 1;
+      const bossTargetIdx = s.bossTargetLane ?? 0;
+      const hasDominion3D = lanesState[0] === 'HERO' && lanesState[1] === 'HERO' && lanesState[2] === 'HERO';
+      for (let i = 0; i < 3; i++) {
+        const owner = lanesState[i];
+        const conduit = laneConduits[i];
+        const isSelectedLane = i === activeIdx;
+        const isBossTargeted = i === bossTargetIdx && owner !== 'CORRUPTED';
+        const targetHex =
+          owner === 'HERO'
+            ? hasDominion3D
+              ? 0xfde047
+              : 0xfbbf24
+            : owner === 'CORRUPTED'
+            ? 0xf43f5e
+            : 0x64748b;
+        _laneTargetColor.setHex(targetHex);
+        conduit.crystalMat.color.lerp(_laneTargetColor, Math.min(1, dt * 6));
+        conduit.crystalMat.emissive.lerp(_laneTargetColor, Math.min(1, dt * 6));
+        conduit.crystalMat.emissiveIntensity = THREE.MathUtils.damp(
+          conduit.crystalMat.emissiveIntensity,
+          isSelectedLane ? 2.4 : hasDominion3D ? 2.1 : owner === 'NEUTRAL' ? 0.8 : 1.5,
+          6,
+          dt
+        );
+        const targetY = (isSelectedLane ? 0.5 : 0.36) + Math.sin(elapsed * (isSelectedLane ? 4.2 : 2.6) + i * 1.4) * 0.055;
+        conduit.crystal.position.y = THREE.MathUtils.damp(conduit.crystal.position.y, targetY, 8, dt);
+        conduit.crystal.rotation.y += dt * (isSelectedLane ? 3.4 : 1.5);
+        conduit.ring.rotation.z += dt * (isSelectedLane ? 3.6 : 1.2);
+        conduit.ringMat.color.setHex(isSelectedLane ? 0x38bdf8 : isBossTargeted ? 0xfb7185 : targetHex);
+        conduit.ringMat.opacity = isSelectedLane ? 0.88 : isBossTargeted ? 0.72 : 0.45;
+        const ringScale = isSelectedLane ? 1.26 : hasDominion3D ? 1.15 : 1.0;
+        conduit.ring.scale.setScalar(THREE.MathUtils.damp(conduit.ring.scale.x, ringScale, 8, dt));
+      }
+
+      // Vertical Lane Capture / Purify Beam
+      if (laneBeamProgress < 1) {
+        laneBeamProgress = Math.min(1, laneBeamProgress + dt * 2.1);
+        const bw = 1.25 - laneBeamProgress * 0.7;
+        laneBeamMesh.scale.set(bw, 1, bw);
+        laneBeamMesh.rotation.y += dt * 7.5;
+        laneBeamMat.opacity = Math.sin(laneBeamProgress * Math.PI) * 0.72;
+      } else {
+        laneBeamMat.opacity = 0;
+      }
+
+      // Hero Armed Reactive Counter-Seal Halo
+      const targetTrapOp = s.reactiveTrapActive ? 0.56 + Math.sin(elapsed * 4.5) * 0.14 : 0;
+      trapSealMat.opacity = THREE.MathUtils.damp(trapSealMat.opacity, targetTrapOp, 7, dt);
+      if (trapSealMat.opacity > 0.01) {
+        trapSealRing.rotation.z += dt * 1.4;
+        trapSealRing.rotation.y = Math.sin(elapsed * 1.8) * 0.35;
+      }
+
+      // Reactive Clash Reversal Wave
+      if (clashProgress < 1) {
+        clashProgress = Math.min(1, clashProgress + dt * 2.2);
+        const eased = 1 - Math.pow(1 - clashProgress, 3);
+        clashWaveMesh.scale.setScalar(0.5 + eased * 4.4);
+        clashWaveMesh.rotation.z -= dt * 5;
+        clashWaveMat.opacity = (1 - clashProgress) * 0.92;
+      } else {
+        clashWaveMat.opacity = 0;
       }
 
       // Instanced 3D Sacred Light Shards

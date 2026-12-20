@@ -14,6 +14,9 @@ import {
   HeroLeadId,
   BattleDifficulty,
   TacticalStance,
+  BoardLaneId,
+  BoardLaneOwner,
+  ReactiveTrapType,
 } from './types';
 import { 
   BATTLE_CARDS, 
@@ -70,6 +73,11 @@ import {
   createBattleContract,
   evaluateCombatGrade,
   getArenaFieldResonance,
+  BOARD_LANES_META,
+  REACTIVE_TRAPS_META,
+  createInitialBoardLanes,
+  computeBoardModifiers,
+  pickBossTargetLane,
 } from './data/relicsAndSynergies';
 import { SoundTestModal } from './components/SoundTestModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
@@ -366,6 +374,8 @@ export default function App() {
   const [shieldBreakPulseId, setShieldBreakPulseId] = useState<number>(0);
   const [reactionPulseId, setReactionPulseId] = useState<number>(0);
   const [executionPulseId, setExecutionPulseId] = useState<number>(0);
+  const [boardPulseId, setBoardPulseId] = useState<number>(0);
+  const [reactiveClashPulseId, setReactiveClashPulseId] = useState<number>(0);
   const [arsenalTab, setArsenalTab] = useState<'weapons' | 'scriptures' | 'tactical'>('weapons');
   const [cinemaStage, setCinemaStage] = useState<boolean>(false);
   const [battleWeakpointHits, setBattleWeakpointHits] = useState<number>(0);
@@ -1220,6 +1230,10 @@ export default function App() {
         lastCardId: null,
         lastElementTag: null,
         tacticalStance: prev.tacticalStance || 'ASSAULT',
+        boardLanes: createInitialBoardLanes(),
+        activeLaneIndex: 1 as BoardLaneId,
+        bossTargetLane: 0 as BoardLaneId,
+        reactiveTrap: 'NONE' as ReactiveTrapType,
         rallyCooldown: 0,
         activeRelics: [],
         gauntletActive: false,
@@ -1335,6 +1349,10 @@ export default function App() {
         lastCardId: null,
         lastElementTag: null,
         tacticalStance: prev.tacticalStance || 'ASSAULT',
+        boardLanes: createInitialBoardLanes(),
+        activeLaneIndex: 1 as BoardLaneId,
+        bossTargetLane: 0 as BoardLaneId,
+        reactiveTrap: 'NONE' as ReactiveTrapType,
         rallyCooldown: 0,
         activeRelics: carryRelics,
         gauntletActive: true,
@@ -1434,6 +1452,10 @@ export default function App() {
         lastCardId: null,
         lastElementTag: null,
         tacticalStance: prev.tacticalStance || 'ASSAULT',
+        boardLanes: createInitialBoardLanes(),
+        activeLaneIndex: 1 as BoardLaneId,
+        bossTargetLane: 0 as BoardLaneId,
+        reactiveTrap: 'NONE' as ReactiveTrapType,
         rallyCooldown: 0,
         activeRelics: [],
         gauntletActive: false,
@@ -1594,6 +1616,24 @@ export default function App() {
     }));
   };
 
+  // Select Target Sanctuary Board Lane (Vanguard / Altar / Bastion, Free Action, Hotkeys Z / X / C)
+  const handleSelectLane = (laneIndex: BoardLaneId) => {
+    if (isAttackAnimating || isDodging || relicChoices || bossIntro) return;
+    soundEngine.click();
+    const laneMeta = BOARD_LANES_META[laneIndex];
+    const currentOwner = (state.boardLanes || createInitialBoardLanes())[laneIndex];
+    setState((prev) => ({
+      ...prev,
+      activeLaneIndex: laneIndex,
+      log:
+        currentOwner === 'CORRUPTED'
+          ? `🎯 Targeting ${laneMeta.name} (CORRUPTED): Next card purifies for +160 DMG & +12% OD!`
+          : currentOwner === 'HERO'
+          ? `🎯 Targeting ${laneMeta.name} (HELD): Overcharged +15% Strike DMG (${laneMeta.heroPerk})!`
+          : `🎯 Targeting ${laneMeta.name} (NEUTRAL): Next card claims lane (${laneMeta.heroPerk})!`,
+    }));
+  };
+
   // Toggle between Fair Inline Shield Parry and Turn-Based Auto-Guard
   const handleToggleAutoGuard = () => {
     soundEngine.click();
@@ -1729,6 +1769,9 @@ export default function App() {
         onToggleCinema: () => {
           soundEngine.click();
           setCinemaStage((v) => !v);
+        },
+        onSelectLane: (laneIdx) => {
+          handleSelectLane(laneIdx);
         },
       });
     };
@@ -1957,7 +2000,25 @@ export default function App() {
           (prev.bossPhase || 1) === 2
         );
 
-        // Overdrive Charge (Overdrive Beacon relic + verse2 + John + Chariot of Fire + synergy + reaction + Stance + Field Resonance)
+        // Dynamic 3-Lane Sanctuary Board Control Evaluation
+        const prevBoardLanes: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] =
+          prev.boardLanes ? [...prev.boardLanes] as [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] : createInitialBoardLanes();
+        const targetLaneIdx: BoardLaneId = prev.activeLaneIndex ?? 1;
+        const prevTargetLaneOwner = prevBoardLanes[targetLaneIdx];
+        const boardMods = computeBoardModifiers(prevBoardLanes, targetLaneIdx);
+
+        // Claim / Purify the active lane on card play!
+        const nextBoardLanes: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] = [...prevBoardLanes] as [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner];
+        nextBoardLanes[targetLaneIdx] = 'HERO';
+        const purifiedLaneNow = prevTargetLaneOwner === 'CORRUPTED';
+        const claimedNeutralNow = prevTargetLaneOwner === 'NEUTRAL';
+        const prevHadDominion = boardMods.hasDominion;
+        const nowHasDominion =
+          nextBoardLanes[0] === 'HERO' && nextBoardLanes[1] === 'HERO' && nextBoardLanes[2] === 'HERO';
+        const triggeredDominionNow = !prevHadDominion && nowHasDominion;
+        const purifyOdBonus = purifiedLaneNow ? 12 : claimedNeutralNow ? 8 : 0;
+
+        // Overdrive Charge (Overdrive Beacon relic + verse2 + John + Chariot of Fire + synergy + reaction + Board + Stance + Field Resonance)
         const baseOdGain = activeRelics.includes('overdrive_beacon')
           ? Math.round(50 * relicScale)
           : 25;
@@ -1969,12 +2030,14 @@ export default function App() {
           verse2OdBonus +
           johnOdBonus +
           weaponOdBonus +
+          purifyOdBonus +
           (synergy?.bonusOverdrive || 0) +
           (elementalReaction ? (elementalReaction.bonusOverdrive || 0) + elementalCatalystLvl * 5 : 0);
         const scaledOdGain = Math.round(
           rawOdGain *
             (weeklySeason ? weeklySeason.overdriveChargeMult : 1.0) *
             fieldResonance.overdriveMult *
+            boardMods.odMult *
             effectiveStanceOdMult
         );
         let overdrive = card.id === 'faith_overdrive'
@@ -2172,6 +2235,7 @@ export default function App() {
           (card.mult || 1.0) *
           comboMultiplier *
           effectiveStanceDmgMult *
+          boardMods.dmgMult *
           (elementalReaction ? elementalReaction.damageMultiplier + elementalCatalystLvl * 0.12 : 1.0) *
           (inExecutionWindow ? 1.45 : 1.0) *
           bossVsMult *
@@ -2192,7 +2256,7 @@ export default function App() {
           heroLeadDmgMult *
           critDmgMult *
           staggerVulnMult
-        );
+        ) + (purifiedLaneNow ? boardMods.targetLanePurifyDmg : 0);
 
         let displayedDamage = baseDmg;
         let impactSubtitle = inExecutionWindow
@@ -2441,7 +2505,31 @@ export default function App() {
           soundEngine.shieldBreak3D();
         }
 
-        // Boss Poise / Guard-Break Engine (boosted by card.poiseDamage, Weakpoint Exploit, Elemental Reaction, Stance & Field Resonance)
+        // Board Control Capture / Purify / Dominion 3D & Audio Feedback + Auto-Arm Reactive Traps
+        let nextReactiveTrap: ReactiveTrapType = prev.reactiveTrap || 'NONE';
+        if (isShieldCard && nextReactiveTrap === 'NONE') {
+          nextReactiveTrap = 'AEGIS_RIPOSTE';
+        } else if (synergy && nextReactiveTrap === 'NONE') {
+          nextReactiveTrap = 'SMITE_AMBUSH';
+        }
+        if (triggeredDominionNow) {
+          heroShield += 150;
+          setBoardPulseId(Date.now());
+          soundEngine.dominionSurge();
+          log = `👑 SANCTUARY DOMINION (3/3 LANES)! +25% DMG & +150🛡️ Aegis! ${log}`;
+          showToast('👑 SANCTUARY DOMINION!', 'All 3 Lanes Controlled · +25% All DMG & +150 Aegis!');
+        } else if (purifiedLaneNow) {
+          setBoardPulseId(Date.now());
+          soundEngine.lanePurify(targetLaneIdx);
+          log = `✨ PURIFIED ${BOARD_LANES_META[targetLaneIdx].name.toUpperCase()} (+160 Purify DMG, +12% OD)! ${log}`;
+          showToast(`✨ ${BOARD_LANES_META[targetLaneIdx].name.toUpperCase()} PURIFIED!`, '+160 Bonus Purify DMG · +12% Overdrive!');
+        } else if (claimedNeutralNow) {
+          setBoardPulseId(Date.now());
+          soundEngine.laneClaim(targetLaneIdx);
+          log = `🏛️ CLAIMED ${BOARD_LANES_META[targetLaneIdx].name.toUpperCase()} (${BOARD_LANES_META[targetLaneIdx].shortHeroTag})! ${log}`;
+        }
+
+        // Boss Poise / Guard-Break Engine (boosted by card.poiseDamage, Weakpoint Exploit, Elemental Reaction, Board Vanguard, Stance & Field Resonance)
         const bossMaxPoise = prev.bossMaxPoise || computeBossMaxPoise(prev.chapter, prev.battleDifficulty || 'STANDARD');
         let bossPoise = typeof prev.bossPoise === 'number' ? prev.bossPoise : bossMaxPoise;
         let guardBreakTriggered = false;
@@ -2464,6 +2552,7 @@ export default function App() {
               rawPoiseDrain *
                 (1 + sonicResonanceLvl * 0.15) *
                 fieldResonance.poiseMult *
+                boardMods.poiseMult *
                 effectiveStancePoiseMult
             );
             bossPoise = Math.max(0, bossPoise - poiseDrain);
@@ -2876,12 +2965,15 @@ export default function App() {
           (guardBreakTriggered || bossInterrupted || (isWeakpointHit && Boolean(synergy)));
         const nextExtraActions = earnedExtraAction ? 1 : 0;
 
+        const postBoardMods = computeBoardModifiers(nextBoardLanes, targetLaneIdx);
+        const scaledBossCounterDmg = Math.round(turnIntent.damage * postBoardMods.bossAtkMult);
+
         if (earnedExtraAction) {
           soundEngine.extraAction();
           showToast('⚡ BONUS ACTION — ACT AGAIN!', 'Strike immediately before the Boss retaliates!');
           log += ' ⚡ BONUS ACTION! Strike again before Boss reacts!';
         } else if (!isBossBlocked && !bossInterrupted) {
-          triggerBossCounterTurn(turnIntent.damage, turnIntent.shieldRegen || 0, Boolean(prev.autoGuard), 1.0);
+          triggerBossCounterTurn(scaledBossCounterDmg, turnIntent.shieldRegen || 0, Boolean(prev.autoGuard), 1.0);
         } else if (bossInterrupted) {
           log += ' (Boss Heavy Attack Cancelled — free turn!)';
         } else {
@@ -2896,6 +2988,8 @@ export default function App() {
             `Boss resists repeated ${nextAdaptedResist} strikes (-30% DMG). Rotate elements!`
           );
         }
+
+        const nextBossTargetLane = pickBossTargetLane(nextBoardLanes, prev.turn || 1);
 
         return {
           ...prev,
@@ -2922,6 +3016,9 @@ export default function App() {
           bossBurnTurns,
           bossPhase,
           bossStaggered,
+          boardLanes: nextBoardLanes,
+          bossTargetLane: nextBossTargetLane,
+          reactiveTrap: nextReactiveTrap,
           lastCardId: card.id === 'faith_overdrive' ? prev.lastCardId : card.id,
           lastElementTag: card.damageTag || prev.lastElementTag || null,
           crownUsed,
@@ -2962,11 +3059,11 @@ export default function App() {
     }, 480);
   };
 
-  // TACTICAL FOCUS (Free Action, 3T Cooldown: +1⚡ Energy, +30% DMG Next Strike, Scans & Rotates Boss Weakpoint)
+  // TACTICAL FOCUS (Free Action, 3T Cooldown: +1⚡ Energy, +30% DMG Next Strike, Arms Smite Ambush Seal & Rotates Weakpoint)
   const handleTacticalFocus = () => {
     if (isAttackAnimating || isDodging || relicChoices || (state.tacticalFocusCooldown || 0) > 0) return;
     soundEngine.tacticalFocus();
-    triggerHeroAnimation('dodge', '🎯 FOCUS +1⚡ · +30% DMG', 650);
+    triggerHeroAnimation('dodge', '🎯 FOCUS + AMBUSH SEAL!', 650);
     setState((prev) => {
       const nextWp = getNextBossWeakpoint(prev.bossWeakpoint || currentBossIntent.exposedWeakpoint, (prev.turn || 1) + 1);
       return {
@@ -2974,11 +3071,12 @@ export default function App() {
         energy: Math.min(prev.maxEnergy, prev.energy + 1),
         tacticalFocusCooldown: 3,
         focusEmpowered: true,
+        reactiveTrap: 'SMITE_AMBUSH' as ReactiveTrapType,
         bossWeakpoint: nextWp,
-        log: `🎯 TACTICAL FOCUS: +1⚡ Energy, next strike +30% DMG & Boss Weakpoint locked to ${nextWp}!`,
+        log: `🎯 TACTICAL FOCUS: +1⚡, +30% next strike, Weakpoint -> ${nextWp} & SMITE AMBUSH SEAL armed!`,
       };
     });
-    showToast('🎯 TACTICAL FOCUS!', '+1⚡ Energy · Next Strike +30% DMG · Weakpoint Scanned!');
+    showToast('🎯 FOCUS + AMBUSH SEAL!', '+1⚡ · +30% Next Strike · Intercepts Boss Lane Corruption!');
   };
 
   // MID-BATTLE FELLOWSHIP TAG-IN ASSIST (Free Action, 4T Cooldown: Swap Active Leader + Trigger Signature Arrival Assist!)
@@ -3074,14 +3172,14 @@ export default function App() {
     showToast(`✨ TAG-IN: ${heroMeta.shortName.toUpperCase()}!`, `Active Leader swapped + Arrival Assist triggered!`);
   };
 
-  // DEFEND ACTION (+2⚡, +80 HP, +120 Aegis Shield + sam1/thorn_bastion, +15% Overdrive)
+  // DEFEND ACTION (+2⚡, +80 HP, +120 Aegis Shield, +15% Overdrive & Arms Reactive Aegis Riposte Seal!)
   const handleDefend = () => {
     if (isAttackAnimating || isDodging || relicChoices) return;
     soundEngine.shield();
     const sam1Lvl = (state.upgrades || {})['sam1'] || 0;
     const thornBastionLvl = (state.upgrades || {})['thorn_bastion'] || 0;
     const defendAegis = 120 + sam1Lvl * 40 + thornBastionLvl * 60;
-    triggerHeroAnimation('dodge', `🛡️ +2⚡ · +${defendAegis}🛡️`, 650);
+    triggerHeroAnimation('dodge', `🛡️ +2⚡ · RIPOSTE SEAL!`, 650);
     if (state.paralyzed && state.paralyzed > 0) {
       setState(prev => ({
         ...prev,
@@ -3089,8 +3187,9 @@ export default function App() {
         hp: Math.min(prev.maxHp, prev.hp + 80),
         heroShield: (prev.heroShield || 0) + defendAegis,
         overdrive: Math.min(100, (prev.overdrive || 0) + 15),
+        reactiveTrap: 'AEGIS_RIPOSTE' as ReactiveTrapType,
         paralyzed: Math.max(0, (prev.paralyzed || 1) - 1),
-        log: `🛡️ DEFEND POISE: +2⚡, +80 HP & +${defendAegis} Aegis! Boss paralyzed — free turn!`,
+        log: `🛡️ DEFEND + RIPOSTE SEAL: +2⚡, +80 HP, +${defendAegis} Aegis & Counter-Riposte armed!`,
       }));
       return;
     }
@@ -3101,9 +3200,10 @@ export default function App() {
       hp: Math.min(prev.maxHp, prev.hp + 80),
       heroShield: (prev.heroShield || 0) + defendAegis,
       overdrive: Math.min(100, (prev.overdrive || 0) + 15),
+      reactiveTrap: 'AEGIS_RIPOSTE' as ReactiveTrapType,
       log: prev.autoGuard
-        ? `🛡️ DEFEND POISE: +2⚡, +80 HP & +${defendAegis} Aegis! Auto-Guard braced.`
-        : `🛡️ DEFEND POISE: +2⚡, +80 HP & +${defendAegis} Aegis! Ready your Shield Parry.`,
+        ? `🛡️ DEFEND + RIPOSTE SEAL: +2⚡, +${defendAegis} Aegis & Counter-Riposte armed!`
+        : `🛡️ DEFEND + RIPOSTE SEAL: +2⚡, +${defendAegis} Aegis & Counter-Riposte armed! Ready Shield Parry.`,
     }));
 
     triggerBossCounterTurn(
@@ -3161,7 +3261,18 @@ export default function App() {
         activeStance === 'AEGIS'
           ? Math.max(0.5, stanceConfig.dmgTakenMult - stanceMasteryLvl * 0.06)
           : stanceConfig.dmgTakenMult;
-      let finalTakenDamage = Math.round(finalDamage * effectiveDmgTakenMult);
+
+      // Dynamic Board Control modifiers during Boss Counter Turn
+      const prevBoardLanes: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] =
+        prev.boardLanes ? [...prev.boardLanes] as [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] : createInitialBoardLanes();
+      const nextBoardLanes: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] = [...prevBoardLanes] as [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner];
+      const bossTargetLaneIdx: BoardLaneId = prev.bossTargetLane ?? 0;
+      const dodgeBoardMods = computeBoardModifiers(prevBoardLanes, prev.activeLaneIndex ?? 1);
+
+      let finalTakenDamage = Math.round(finalDamage * effectiveDmgTakenMult * dodgeBoardMods.dmgTakenMult);
+      // Corrupted Bastion Lane inflicts Gloom Hazard unless Perfect Parried!
+      const gloomHazardDmg = result !== 'PERFECT' ? dodgeBoardMods.turnHazardDmg : 0;
+      finalTakenDamage += gloomHazardDmg;
       let remainingStealthTurns = prev.stealthTurns || 0;
       let remainingTankTurns = prev.tankTurns || 0;
       let heroShield = prev.heroShield || 0;
@@ -3169,6 +3280,9 @@ export default function App() {
         effectiveDmgTakenMult < 1
           ? ` (Aegis Stance -${Math.round((1 - effectiveDmgTakenMult) * 100)}%!)`
           : '';
+      if (dodgeBoardMods.dmgTakenMult < 1) {
+        defenseMsg += ' (Bastion Ward -15%!)';
+      }
 
       if (finalTakenDamage > 0 && remainingStealthTurns > 0) {
         finalTakenDamage = 0;
@@ -3188,9 +3302,12 @@ export default function App() {
         defenseMsg += ` (Aegis absorbed ${absorbedByAegis}!)`;
       }
 
-      // Aegis of Antioch Relic grants +100 Aegis on Parry or Guard
+      // Aegis of Antioch Relic grants +100 Aegis on Parry or Guard + Bastion/Dominion Turn Aegis
       if (activeRelics.includes('aegis_antioch') && (result === 'PERFECT' || result === 'GOOD')) {
         heroShield += Math.round(100 * relicScale);
+      }
+      if (dodgeBoardMods.turnAegisBonus > 0) {
+        heroShield += dodgeBoardMods.turnAegisBonus;
       }
 
       let newHp = Math.max(0, prev.hp - finalTakenDamage);
@@ -3216,12 +3333,68 @@ export default function App() {
       );
       const covenantReactorBonus =
         (omegaEnergyLvl >= 3 || dodgeFieldResonance.bonusEnergyEvery3Turns) && newTurn % 3 === 0 ? 1 : 0;
-      const newEnergy = Math.min(prev.maxEnergy, prev.energy + energyBonus + 1 + covenantReactorBonus);
+      const altarEnergyBonus = prevBoardLanes[1] === 'HERO' && newTurn % 2 === 0 ? 1 : 0;
+      const newEnergy = Math.min(prev.maxEnergy, prev.energy + energyBonus + 1 + covenantReactorBonus + altarEnergyBonus);
       const perfectCount = prev.perfectDodgesCount + (result === 'PERFECT' ? 1 : 0);
       if (result === 'PERFECT') {
         setBattleParries((curr) => curr + 1);
       }
       const newCombo = result === 'MISS' ? Math.max(0, prev.combo - 1) : prev.combo;
+
+      // Reactive Counter-Seal Resolution + Perfect Parry Clash Reversal!
+      const armedTrap: ReactiveTrapType = prev.reactiveTrap || 'NONE';
+      let nextReactiveTrap: ReactiveTrapType = armedTrap;
+      let reactiveTrapDmg = 0;
+      let reactiveTrapShieldStrip = 0;
+      let reactiveTrapPoiseShred = 0;
+      let reactiveTrapMsg = '';
+      let blockBossCorruption = result === 'PERFECT';
+
+      if (armedTrap === 'AEGIS_RIPOSTE') {
+        nextReactiveTrap = 'NONE';
+        reactiveTrapDmg = 180 + (prev.combo || 0) * 25;
+        reactiveTrapShieldStrip = 150;
+        const corruptIdx = nextBoardLanes.findIndex((o) => o === 'CORRUPTED');
+        if (corruptIdx !== -1) {
+          nextBoardLanes[corruptIdx] = result === 'PERFECT' ? 'HERO' : 'NEUTRAL';
+        }
+        soundEngine.reactiveTrigger();
+        setReactiveClashPulseId(Date.now());
+        setBattleDamageDealt((curr) => curr + reactiveTrapDmg);
+        reactiveTrapMsg = ` ⚡ ${REACTIVE_TRAPS_META.AEGIS_RIPOSTE.name} triggered (-${reactiveTrapDmg} DMG, -150 SHD)!`;
+        showToast('⚡ AEGIS RIPOSTE CLASH!', `Countered for -${reactiveTrapDmg} DMG & stripped 150 Boss Shield!`);
+      } else if (armedTrap === 'SMITE_AMBUSH') {
+        nextReactiveTrap = 'NONE';
+        blockBossCorruption = true;
+        reactiveTrapDmg = 240;
+        reactiveTrapPoiseShred = 25;
+        soundEngine.reactiveTrigger();
+        setReactiveClashPulseId(Date.now());
+        setBattleDamageDealt((curr) => curr + reactiveTrapDmg);
+        reactiveTrapMsg = ` ⚡ ${REACTIVE_TRAPS_META.SMITE_AMBUSH.name} intercepted Boss (-${reactiveTrapDmg} DMG, -25 Poise)!`;
+        showToast('⚡ SMITE AMBUSH TRIGGERED!', `Blocked lane corruption · -240 DMG & -25 Boss Poise!`);
+      }
+
+      // Resolve Boss Lane Contestation vs Perfect Parry Clash Reversal!
+      let boardContestMsg = '';
+      if (result === 'PERFECT') {
+        if (nextBoardLanes[bossTargetLaneIdx] !== 'HERO') {
+          nextBoardLanes[bossTargetLaneIdx] = 'HERO';
+          setBoardPulseId(Date.now());
+          boardContestMsg = ` 🏛️ Clash Reversal claimed ${BOARD_LANES_META[bossTargetLaneIdx].name}!`;
+        }
+        setReactiveClashPulseId(Date.now());
+      } else if (!blockBossCorruption) {
+        const currOwner = nextBoardLanes[bossTargetLaneIdx];
+        if (currOwner === 'HERO') {
+          nextBoardLanes[bossTargetLaneIdx] = 'NEUTRAL';
+          boardContestMsg = ` ⚠️ Boss contested ${BOARD_LANES_META[bossTargetLaneIdx].name} -> Neutral!`;
+        } else if (currOwner === 'NEUTRAL') {
+          nextBoardLanes[bossTargetLaneIdx] = 'CORRUPTED';
+          boardContestMsg = ` 🔥 Boss CORRUPTED ${BOARD_LANES_META[bossTargetLaneIdx].name}!`;
+        }
+      }
+      const nextBossTargetLane = pickBossTargetLane(nextBoardLanes, newTurn);
 
       // Counter-Spark (boosted by parry_counter + Cataclysm Interrupt +180 DMG) & Poise Drain on Perfect Parry!
       const isCataclysmTurn = (prev.bossPhase || 1) === 2 && (prev.turn || 1) % 3 === 2;
@@ -3236,22 +3409,26 @@ export default function App() {
       let nextBossPoise = typeof prev.bossPoise === 'number' ? prev.bossPoise : bossMaxPoise;
       let nextBossStaggered = false;
       let parryGuardBreak = false;
-      if (result === 'PERFECT') {
-        nextBossPoise = Math.max(0, nextBossPoise - (cataclysmInterruptBonus > 0 ? 45 : 30));
+      const totalReactivePoiseDrain =
+        (result === 'PERFECT' ? (cataclysmInterruptBonus > 0 ? 45 : 30) : 0) + reactiveTrapPoiseShred;
+      if (totalReactivePoiseDrain > 0) {
+        nextBossPoise = Math.max(0, nextBossPoise - totalReactivePoiseDrain);
         if (nextBossPoise <= 0) {
           parryGuardBreak = true;
           nextBossPoise = bossMaxPoise;
           nextBossStaggered = true;
           soundEngine.guardBreak();
           setBattleGuardBreaks((c) => c + 1);
-          showToast('💥 PARRY GUARD BREAK!', 'Boss Staggered! Your next Scripture deals 1.45× DMG!');
+          showToast('💥 REACTIVE GUARD BREAK!', 'Boss Staggered on its own turn! Next strike deals 1.45× DMG!');
         }
+      }
+      if (result === 'PERFECT') {
         appendReplayEvent({
           turn: prev.turn || 1,
           kind: 'parry',
-          title: cataclysmInterruptBonus > 0 ? 'Cataclysm Interrupt Parry!' : 'Perfect Shield Parry',
-          detail: `0 DMG taken · +1 Energy · +30% Overdrive · -${cataclysmInterruptBonus > 0 ? 45 : 30} Boss Poise`,
-          damage: counterSparkDmg,
+          title: cataclysmInterruptBonus > 0 ? 'Cataclysm Interrupt Parry!' : 'Perfect Clash Reversal',
+          detail: `0 DMG · +1 Energy · +30% Overdrive · -${totalReactivePoiseDrain} Boss Poise`,
+          damage: counterSparkDmg + reactiveTrapDmg,
         });
       }
       // Radiant Thorn Reflect Counter (Bastion of Zion + Zion Thorn Capacitor upgrade)
@@ -3273,12 +3450,14 @@ export default function App() {
         burnTickDmg = Math.round((120 + beastie2Lvl * 40) * pillarMult * silasBurnMult);
         bossBurnTurns -= 1;
       }
-      const newBossHp = Math.max(1, prev.bossHp - counterSparkDmg - burnTickDmg - thornReflectDmg);
+      const newBossHp = Math.max(1, prev.bossHp - counterSparkDmg - burnTickDmg - thornReflectDmg - reactiveTrapDmg);
 
-      // Boss SHADOW_SIPHON Shield Regeneration
-      const newBossShield = shieldRegenAmount > 0
-        ? Math.min(prev.bossMaxShield, prev.bossShield + shieldRegenAmount)
-        : prev.bossShield;
+      // Boss SHADOW_SIPHON + Corrupted Altar Shield Regeneration minus Riposte Strip
+      const totalBossShieldRegen = shieldRegenAmount + dodgeBoardMods.turnShieldRegen;
+      const newBossShield = Math.max(
+        0,
+        Math.min(prev.bossMaxShield, prev.bossShield + totalBossShieldRegen - reactiveTrapShieldStrip)
+      );
 
       const nextOverdrive = Math.min(
         100,
@@ -3293,24 +3472,28 @@ export default function App() {
       } else if (result === 'PERFECT') {
         log = cataclysmInterruptBonus > 0
           ? `💥 CATACLYSM INTERRUPTED! 0 DMG, +1⚡, -${counterSparkDmg} Counter-Break DMG & -45 Poise!`
-          : `✨ PERFECT PARRY! 0 DMG, +1⚡, +30% OD, -${counterSparkDmg} Counter & -30 Boss Poise!`;
+          : `✨ CLASH REVERSAL PARRY! 0 DMG, +1⚡, +30% OD, -${counterSparkDmg} Counter & -30 Boss Poise!`;
       } else if (result === 'GOOD') {
         log = `🛡️ SHIELD GUARD! Blocked (-${finalTakenDamage} HP).${defenseMsg} Combo held!`;
       } else {
         soundEngine.hurt();
         log = `⚡ GRAZED (-${finalTakenDamage} HP).${defenseMsg}`;
       }
+      if (reactiveTrapMsg) log += reactiveTrapMsg;
+      if (boardContestMsg) log += boardContestMsg;
+      if (gloomHazardDmg > 0) log += ` 🌑 Corrupted Bastion Hazard -${gloomHazardDmg} HP!`;
+      if (altarEnergyBonus > 0) log += ` 🏛️ Sanctum Altar +1⚡!`;
       if (thornReflectDmg > 0) {
         log += ` 🌿 Zion Thorn Reflect returned -${thornReflectDmg} Holy DMG!`;
       }
       if (parryGuardBreak) {
-        log += ` 💥 PARRY GUARD BREAK — Next strike deals 1.45× DMG!`;
+        log += ` 💥 REACTIVE GUARD BREAK — Next strike deals 1.45× DMG!`;
       }
       if (burnTickDmg > 0) {
         log += ` 🔥 Holy Fire Burn deals -${burnTickDmg} DMG!`;
       }
-      if (shieldRegenAmount > 0) {
-        log += ` 🌑 Boss restored +${shieldRegenAmount} Gloom Shield!`;
+      if (totalBossShieldRegen > 0) {
+        log += ` 🌑 Boss restored +${totalBossShieldRegen} Gloom Shield!`;
       }
       if (covenantReactorBonus > 0) {
         log += ` ⚡ Covenant Reactor +1⚡!`;
@@ -3337,10 +3520,10 @@ export default function App() {
           battleSynergies === 0
             ? 'Chain glowing Scripture Synergy pairs (marked CHAIN) to shred Boss Poise and trigger Guard Breaks (+1⚡ & 1.45× DMG).'
             : battleParries === 0 && !prev.autoGuard
-            ? 'Time SHIELD PARRY inside the golden center zone for 0 DMG, +1⚡ Energy, and -30 Boss Poise — or toggle Auto-Guard for pure turn-based play.'
+            ? 'Time SHIELD PARRY inside the golden center zone for 0 DMG, +1⚡ Energy, and Clash Reversal lane control — or toggle Auto-Guard.'
             : totalUpgrades < 2
             ? 'Visit the Fellowship Forge to spend your Faith Fragments on HP, Aegis Shield, and Scripture Damage upgrades.'
-            : 'Use Defend (+2⚡ & Aegis) before Heavy Gloom Slam or Cataclysm Surge turns to build Overdrive safely.';
+            : 'Use Defend to arm Aegis Riposte Seal and claim Bastion lane for +120 Aegis/turn & -15% damage taken.';
 
         setBattleDefeat({
           bossName: prev.activeGhostName ? `Ghost ${prev.activeGhostName}` : bossDef.name,
@@ -3359,6 +3542,9 @@ export default function App() {
           heroShield: 0,
           bossHp: newBossHp,
           bossShield: newBossShield,
+          boardLanes: nextBoardLanes,
+          bossTargetLane: nextBossTargetLane,
+          reactiveTrap: nextReactiveTrap,
           log: '🙏 Fallen in battle — Rise Renewed by Grace for an immediate Rematch or Upgrade at the Forge!',
         };
       }
@@ -3379,6 +3565,9 @@ export default function App() {
         guardBreaksCount: (prev.guardBreaksCount || 0) + (parryGuardBreak ? 1 : 0),
         bossBurnTurns,
         bossStaggered: nextBossStaggered,
+        boardLanes: nextBoardLanes,
+        bossTargetLane: nextBossTargetLane,
+        reactiveTrap: nextReactiveTrap,
         rallyCooldown: nextRallyCooldown,
         energy: newEnergy,
         overdrive: nextOverdrive,
@@ -4984,10 +5173,13 @@ export default function App() {
               shieldBreakPulseId={shieldBreakPulseId}
               reactionPulseId={reactionPulseId}
               executionPulseId={executionPulseId}
+              boardPulseId={boardPulseId}
+              reactiveClashPulseId={reactiveClashPulseId}
               arsenalTab={arsenalTab}
               onChangeArsenalTab={setArsenalTab}
               cinemaStage={cinemaStage}
               onToggleCinemaStage={() => setCinemaStage((v) => !v)}
+              onSelectLane={handleSelectLane}
               onTagSwapHero={handleTagSwapHero}
               onCycleStance={handleCycleStance}
             />

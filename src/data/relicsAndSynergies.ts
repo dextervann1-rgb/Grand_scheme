@@ -1,4 +1,14 @@
-import { BattleContract, BossAdaptiveStance, Card, CombatRankGrade, ElementWeakpoint, TacticalStance } from '../types';
+import {
+  BattleContract,
+  BoardLaneId,
+  BoardLaneOwner,
+  BossAdaptiveStance,
+  Card,
+  CombatRankGrade,
+  ElementWeakpoint,
+  ReactiveTrapType,
+  TacticalStance,
+} from '../types';
 
 export interface SacredRelic {
   id: string;
@@ -939,4 +949,142 @@ export function evaluateCardTacticalForecast(
     score,
   };
 }
+
+// ============================================================================
+// DYNAMIC 3-LANE SANCTUARY BOARD CONTROL & REACTIVE COMBAT TRAPS
+// ============================================================================
+
+export interface BoardLaneMeta {
+  id: BoardLaneId;
+  name: string;
+  hotkey: string;
+  heroPerk: string;
+  corruptedRisk: string;
+  shortHeroTag: string;
+  shortRiskTag: string;
+}
+
+export const BOARD_LANES_META: readonly BoardLaneMeta[] = [
+  {
+    id: 0,
+    name: 'Vanguard',
+    hotkey: 'Z',
+    heroPerk: '+22% DMG & +15% Poise Shred',
+    corruptedRisk: 'Boss +18% ATK',
+    shortHeroTag: '+22% DMG',
+    shortRiskTag: 'Boss +18% ATK',
+  },
+  {
+    id: 1,
+    name: 'Altar',
+    hotkey: 'X',
+    heroPerk: '+20% Overdrive & +1⚡ every 2 turns',
+    corruptedRisk: 'Boss +140 Shield/T',
+    shortHeroTag: '+20% OD · +1⚡',
+    shortRiskTag: 'Boss +140 SHD',
+  },
+  {
+    id: 2,
+    name: 'Bastion',
+    hotkey: 'C',
+    heroPerk: '+120 Aegis/T & -15% DMG Taken',
+    corruptedRisk: 'Gloom Burn -75 HP/T',
+    shortHeroTag: '+120🛡️ · -15%',
+    shortRiskTag: 'Hazard -75 HP',
+  },
+] as const;
+
+export const REACTIVE_TRAPS_META: Record<
+  Exclude<ReactiveTrapType, 'NONE'>,
+  { name: string; shortLabel: string; summary: string; accentClass: string }
+> = {
+  AEGIS_RIPOSTE: {
+    name: 'Aegis Riposte Seal',
+    shortLabel: 'Riposte Seal',
+    summary: 'Counters next Boss strike for 180+ DMG, strips 150 Shield & reclaims a Corrupted lane.',
+    accentClass: 'bg-cyan-500/20 border-cyan-300 text-cyan-200',
+  },
+  SMITE_AMBUSH: {
+    name: 'Smite Ambush Seal',
+    shortLabel: 'Ambush Seal',
+    summary: 'Intercepts Boss lane corruption, fires 240 counter-bolt DMG & shreds -25 Boss Poise.',
+    accentClass: 'bg-amber-500/20 border-amber-300 text-amber-200',
+  },
+};
+
+export function createInitialBoardLanes(): [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] {
+  return ['HERO', 'NEUTRAL', 'CORRUPTED'];
+}
+
+export interface BoardControlModifiers {
+  heroCount: number;
+  corruptedCount: number;
+  hasDominion: boolean;
+  dmgMult: number;
+  poiseMult: number;
+  odMult: number;
+  dmgTakenMult: number;
+  bossAtkMult: number;
+  turnAegisBonus: number;
+  turnShieldRegen: number;
+  turnHazardDmg: number;
+  targetLaneOverchargeMult: number;
+  targetLanePurifyDmg: number;
+}
+
+export function computeBoardModifiers(
+  lanes: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] = createInitialBoardLanes(),
+  activeLaneIndex: BoardLaneId = 1
+): BoardControlModifiers {
+  const heroCount = lanes.filter((o) => o === 'HERO').length;
+  const corruptedCount = lanes.filter((o) => o === 'CORRUPTED').length;
+  const hasDominion = heroCount === 3;
+
+  const vanguardHero = lanes[0] === 'HERO';
+  const vanguardCorrupt = lanes[0] === 'CORRUPTED';
+  const altarHero = lanes[1] === 'HERO';
+  const altarCorrupt = lanes[1] === 'CORRUPTED';
+  const bastionHero = lanes[2] === 'HERO';
+  const bastionCorrupt = lanes[2] === 'CORRUPTED';
+
+  const activeOwner = lanes[activeLaneIndex];
+  const targetLaneOverchargeMult = activeOwner === 'HERO' ? 1.15 : 1.0;
+  const targetLanePurifyDmg = activeOwner === 'CORRUPTED' ? 160 : 0;
+
+  return {
+    heroCount,
+    corruptedCount,
+    hasDominion,
+    dmgMult: (vanguardHero ? 1.22 : 1.0) * (hasDominion ? 1.25 : 1.0) * targetLaneOverchargeMult,
+    poiseMult: vanguardHero ? 1.15 : 1.0,
+    odMult: altarHero ? 1.2 : 1.0,
+    dmgTakenMult: bastionHero ? 0.85 : 1.0,
+    bossAtkMult: vanguardCorrupt ? 1.18 : 1.0,
+    turnAegisBonus: (bastionHero ? 120 : 0) + (hasDominion ? 120 : 0),
+    turnShieldRegen: altarCorrupt ? 140 : 0,
+    turnHazardDmg: bastionCorrupt ? 75 : 0,
+    targetLaneOverchargeMult,
+    targetLanePurifyDmg,
+  };
+}
+
+export function pickBossTargetLane(
+  lanes: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner],
+  turn: number
+): BoardLaneId {
+  // Prioritize contesting Hero-controlled lanes first (starting from turn-cycled index), else Neutral
+  const order: BoardLaneId[] = [
+    ((turn % 3) as BoardLaneId),
+    (((turn + 1) % 3) as BoardLaneId),
+    (((turn + 2) % 3) as BoardLaneId),
+  ];
+  for (const idx of order) {
+    if (lanes[idx] === 'HERO') return idx;
+  }
+  for (const idx of order) {
+    if (lanes[idx] === 'NEUTRAL') return idx;
+  }
+  return order[0];
+}
+
 

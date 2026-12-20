@@ -256,6 +256,7 @@ export function evaluateDailyStreakWithGraceShield(
 
 export const PC_HOTKEY_HINTS = [
   { key: '1–6', label: 'Card' },
+  { key: 'Z/X/C', label: 'Lane' },
   { key: 'Tab', label: 'Arsenal' },
   { key: 'Q', label: 'Stance' },
   { key: 'Space', label: 'Strike' },
@@ -275,6 +276,7 @@ export interface PcHotkeyHandlers {
   onToggleAutoGuard: () => void;
   onCycleArsenalTab?: () => void;
   onToggleCinema?: () => void;
+  onSelectLane?: (laneIndex: 0 | 1 | 2) => void;
 }
 
 /**
@@ -301,6 +303,21 @@ export function handlePlayGamesPcHotkey(e: KeyboardEvent, handlers: PcHotkeyHand
     return true;
   }
   const lower = e.key.toLowerCase();
+  if (lower === 'z' && handlers.onSelectLane) {
+    e.preventDefault();
+    handlers.onSelectLane(0);
+    return true;
+  }
+  if (lower === 'x' && handlers.onSelectLane) {
+    e.preventDefault();
+    handlers.onSelectLane(1);
+    return true;
+  }
+  if (lower === 'c' && handlers.onSelectLane) {
+    e.preventDefault();
+    handlers.onSelectLane(2);
+    return true;
+  }
   if (lower === 'd') {
     e.preventDefault();
     handlers.onDefend();

@@ -925,6 +925,41 @@ class SoundEngine {
       this.tone(1760 + idx * 440, 0.36, 'sine', 0.16, delay + 0.02, 0.8, (1 - idx) * 0.35);
     });
   }
+
+  public laneClaim(laneIndex: 0 | 1 | 2) {
+    // Stereo-panned sanctuary conduit capture chime (Left / Center / Right)
+    const pan = laneIndex === 0 ? -0.48 : laneIndex === 2 ? 0.48 : 0;
+    this.pitchSweep(260, 520, 0.16, 'triangle', 0.16, 0, 0.48, pan);
+    this.tone(523.25, 0.32, 'triangle', 0.18, 0.03, 0.65, pan);
+    this.tone(783.99, 0.36, 'sine', 0.16, 0.07, 0.72, pan);
+  }
+
+  public lanePurify(laneIndex: 0 | 1 | 2) {
+    // Corrupted rift shatter + radiant purification bloom panned to lane
+    const pan = laneIndex === 0 ? -0.52 : laneIndex === 2 ? 0.52 : 0;
+    this.noise(0.24, 0.26, true, 0, 0.42, pan);
+    this.pitchSweep(180, 980, 0.24, 'triangle', 0.2, 0.02, 0.58, pan);
+    [587.33, 880.0, 1174.66, 1760.0].forEach((f, i) => {
+      this.tone(f, 0.42, 'sine', 0.16, 0.04 + i * 0.035, 0.78, pan * 0.7);
+    });
+  }
+
+  public dominionSurge() {
+    // Full-sanctuary 3/3 Dominion golden cathedral fanfare
+    this.pitchSweep(130, 44, 0.5, 'sine', 0.56, 0, 0.3, 0);
+    const chord = [293.66, 440.0, 587.33, 739.99, 880.0, 1174.66];
+    chord.forEach((f, i) => {
+      this.tone(f, 0.68, i < 2 ? 'sawtooth' : 'triangle', i < 2 ? 0.15 : 0.19, i * 0.04, 0.82, -0.45 + i * 0.18);
+    });
+  }
+
+  public reactiveTrigger() {
+    // High-stakes reactive counter-trap metallic clash + lightning riposte
+    this.noise(0.22, 0.36, true, 0, 0.42, -0.15);
+    this.pitchSweep(1900, 320, 0.18, 'sawtooth', 0.22, 0, 0.48, -0.25);
+    this.tone(1046.5, 0.32, 'triangle', 0.22, 0.02, 0.7, 0.25);
+    this.tone(1567.98, 0.36, 'sine', 0.2, 0.06, 0.76, 0.4);
+  }
 }
 
 export const soundEngine = new SoundEngine();

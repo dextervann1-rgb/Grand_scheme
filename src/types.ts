@@ -39,6 +39,10 @@ export type ElementWeakpoint = 'SHATTER' | 'SONIC' | 'THUNDER' | 'FIRE' | 'PIERC
 
 export type TacticalStance = 'ASSAULT' | 'AEGIS' | 'OVERCLOCK';
 
+export type BoardLaneOwner = 'HERO' | 'NEUTRAL' | 'CORRUPTED';
+export type BoardLaneId = 0 | 1 | 2;
+export type ReactiveTrapType = 'NONE' | 'AEGIS_RIPOSTE' | 'SMITE_AMBUSH';
+
 export type BossAdaptiveStance =
   | 'BALANCED'
   | 'AEGIS_BREAKER'
@@ -255,4 +259,9 @@ export interface GameState {
   // Tactical Combat Stances & Dual-Element Resonance Reactions
   tacticalStance?: TacticalStance;
   lastElementTag?: ElementWeakpoint | null;
+  // Dynamic 3-Lane Board Control & Reactive Counter-Trap Systems
+  boardLanes?: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner];
+  activeLaneIndex?: BoardLaneId;
+  bossTargetLane?: BoardLaneId;
+  reactiveTrap?: ReactiveTrapType;
 }

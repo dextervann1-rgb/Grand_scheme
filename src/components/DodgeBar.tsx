@@ -5,6 +5,8 @@ import { soundEngine } from '../sound/audio';
 interface DodgeBarProps {
   incomingDamage: number;
   inline?: boolean;
+  targetLaneName?: string;
+  armedTrapLabel?: string | null;
   onEnableAutoGuard?: () => void;
   onDodgeComplete: (result: 'PERFECT' | 'GOOD' | 'MISS', finalDamage: number, energyBonus: number) => void;
 }
@@ -12,6 +14,8 @@ interface DodgeBarProps {
 export const DodgeBar: React.FC<DodgeBarProps> = ({
   incomingDamage,
   inline = false,
+  targetLaneName,
+  armedTrapLabel,
   onEnableAutoGuard,
   onDodgeComplete,
 }) => {
@@ -129,10 +133,10 @@ export const DodgeBar: React.FC<DodgeBarProps> = ({
       } text-center relative overflow-hidden`}
     >
       {/* Header Row */}
-      <div className="flex items-center justify-between gap-1 mb-1.5">
-        <span className="text-[10px] sm:text-xs font-mono font-black tracking-wide text-rose-300 flex items-center gap-1">
+      <div className="flex items-center justify-between gap-1 mb-1">
+        <span className="text-[10px] sm:text-xs font-mono font-black tracking-wide text-rose-300 flex items-center gap-1 whitespace-nowrap">
           <Shield size={12} className="text-amber-400 shrink-0" />
-          INCOMING {incomingDamage} DMG
+          CLASH · {incomingDamage} DMG
         </span>
         {onEnableAutoGuard && !resolved && (
           <button
@@ -141,13 +145,29 @@ export const DodgeBar: React.FC<DodgeBarProps> = ({
               onEnableAutoGuard();
               resolveParry('GOOD');
             }}
-            className="text-[9px] sm:text-[10px] font-mono text-cyan-300 hover:text-white underline cursor-pointer"
+            className="text-[9px] sm:text-[10px] font-mono text-cyan-300 hover:text-white underline cursor-pointer whitespace-nowrap"
             title="Switch to Turn-Based Auto-Guard (65% block automatically)"
           >
             Auto-Guard
           </button>
         )}
       </div>
+
+      {/* High-Stakes Lane Contest & Armed Trap Readout */}
+      {(targetLaneName || armedTrapLabel) && !resolved && (
+        <div className="flex items-center justify-between gap-2 text-[9px] font-mono mb-1.5 text-slate-300">
+          {targetLaneName && (
+            <span className="truncate">
+              Contesting <b className="text-amber-300">{targetLaneName}</b> · Parry claims lane
+            </span>
+          )}
+          {armedTrapLabel && (
+            <span className="text-cyan-300 font-bold shrink-0">
+              {armedTrapLabel} Armed
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Fair Parry Track */}
       <div className="relative w-full h-7 sm:h-9 bg-slate-950 rounded-xl border border-slate-700 overflow-hidden mb-2 shadow-inner">
@@ -218,9 +238,9 @@ export const DodgeBar: React.FC<DodgeBarProps> = ({
               : 'bg-amber-500/20 border border-amber-400 text-amber-200'
           }`}
         >
-          {resolved === 'PERFECT' && '✨ PERFECT PARRY! 0 DMG · +1⚡ · 120 COUNTER!'}
-          {resolved === 'GOOD' && `🛡️ GUARDED! 65% BLOCKED (-${Math.round(incomingDamage * 0.35)} HP)`}
-          {resolved === 'MISS' && `⚡ GRAZED! 25% REDUCED (-${Math.round(incomingDamage * 0.75)} HP)`}
+          {resolved === 'PERFECT' && 'CLASH REVERSAL! 0 DMG · +1⚡ · -30 Poise · Lane Claimed!'}
+          {resolved === 'GOOD' && `GUARDED! 65% BLOCKED (-${Math.round(incomingDamage * 0.35)} HP)`}
+          {resolved === 'MISS' && `GRAZED! 25% REDUCED (-${Math.round(incomingDamage * 0.75)} HP)`}
         </div>
       )}
     </div>
@@ -235,7 +255,7 @@ export const DodgeBar: React.FC<DodgeBarProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040714]/88 p-4 animate-fadeIn">
       {panelContent}
     </div>
   );

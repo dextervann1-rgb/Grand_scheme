@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Card, ElementWeakpoint, GameState, HeroLeadId, TacticalStance } from '../types';
+import {
+  BoardLaneId,
+  BoardLaneOwner,
+  Card,
+  ElementWeakpoint,
+  GameState,
+  HeroLeadId,
+  ReactiveTrapType,
+  TacticalStance,
+} from '../types';
 import {
   SAMANTHA_CROWNED_HERO,
   OFFICIAL_APP_ICON,
@@ -30,6 +39,10 @@ import {
   getArenaFieldResonance,
   evaluateCardTacticalForecast,
   TacticalCardForecast,
+  BOARD_LANES_META,
+  REACTIVE_TRAPS_META,
+  createInitialBoardLanes,
+  computeBoardModifiers,
 } from '../data/relicsAndSynergies';
 import { HERO_LEAD_PASSIVES } from '../data/characters';
 import { getCardMasteryRank } from '../data/upgrades';
@@ -127,10 +140,13 @@ interface BattleArenaProps {
   shieldBreakPulseId?: number;
   reactionPulseId?: number;
   executionPulseId?: number;
+  boardPulseId?: number;
+  reactiveClashPulseId?: number;
   arsenalTab?: ArsenalTab;
   onChangeArsenalTab?: (tab: ArsenalTab) => void;
   cinemaStage?: boolean;
   onToggleCinemaStage?: () => void;
+  onSelectLane?: (laneIndex: BoardLaneId) => void;
   onTagSwapHero: (heroId: HeroLeadId) => void;
   onCycleStance: () => void;
 }
@@ -266,10 +282,13 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   shieldBreakPulseId = 0,
   reactionPulseId = 0,
   executionPulseId = 0,
+  boardPulseId = 0,
+  reactiveClashPulseId = 0,
   arsenalTab: controlledArsenalTab,
   onChangeArsenalTab,
   cinemaStage: controlledCinemaStage,
   onToggleCinemaStage,
+  onSelectLane,
   onTagSwapHero,
   onCycleStance,
 }) => {
@@ -307,6 +326,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   const activeStance: TacticalStance = state.tacticalStance || 'ASSAULT';
   const stanceConfig = TACTICAL_STANCES[activeStance];
   const lastElementTag: ElementWeakpoint | null = state.lastElementTag || null;
+  const boardLanes: [BoardLaneOwner, BoardLaneOwner, BoardLaneOwner] =
+    state.boardLanes || createInitialBoardLanes();
+  const activeLaneIndex: BoardLaneId = state.activeLaneIndex ?? 1;
+  const bossTargetLane: BoardLaneId = state.bossTargetLane ?? 0;
+  const reactiveTrap: ReactiveTrapType = state.reactiveTrap || 'NONE';
+  const boardMods = useMemo(
+    () => computeBoardModifiers(boardLanes, activeLaneIndex),
+    [boardLanes, activeLaneIndex]
+  );
+  const armedTrapMeta = reactiveTrap !== 'NONE' ? REACTIVE_TRAPS_META[reactiveTrap] : null;
   const executionReady = isBossInExecutionRange(
     state.bossHp,
     state.bossMax,
@@ -554,6 +583,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
         mult *
         comboMultiplier *
         effectiveStanceDmgMult *
+        boardMods.dmgMult *
         relicMult *
         arsenalMult *
         wpMult *
@@ -571,7 +601,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
         omegaPowerMult *
         masteryMult *
         heroPassiveMult
-    );
+    ) + boardMods.targetLanePurifyDmg;
   };
 
   // Real-Time Tactical Combat Advisor: evaluate every displayed card for Lethal, Execute, Interrupt, Guard Break & Reactions!
@@ -598,7 +628,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
       crownUsed: state.crownUsed,
       sonicResonanceLvl: upgrades['sonic_resonance'] || 0,
       weakpointLensLvl: upgrades['weakpoint_lens'] || 0,
-      poiseFieldMult: fieldResonance.poiseMult,
+      poiseFieldMult: fieldResonance.poiseMult * boardMods.poiseMult,
       stancePoiseMult:
         activeStance === 'OVERCLOCK' ? stanceConfig.poiseMult + stanceMasteryLvl * 0.06 : stanceConfig.poiseMult,
     };
@@ -635,6 +665,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     bossImmobilized,
     hasBonusAction,
     fieldResonance,
+    boardMods,
     stanceConfig,
     lastElementTag,
     executionReady,
@@ -974,6 +1005,12 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
           enemyStrikeId={enemyStrike?.id || 0}
           reactionPulseId={reactionPulseId}
           executionPulseId={executionPulseId}
+          boardLanes={boardLanes}
+          activeLaneIndex={activeLaneIndex}
+          bossTargetLane={bossTargetLane}
+          boardPulseId={boardPulseId}
+          reactiveTrapActive={reactiveTrap !== 'NONE'}
+          reactiveClashPulseId={reactiveClashPulseId}
           weakpoint={activeWeakpoint}
           pointerX={pointerPos.x}
           pointerY={pointerPos.y}
@@ -1099,7 +1136,15 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                   )}
                   {state.focusEmpowered && (
                     <span className="px-1 py-0.5 rounded bg-cyan-300 text-slate-950 text-[7px] sm:text-[8px] font-mono font-black">
-                      🎯 +30% DMG
+                      +30% DMG
+                    </span>
+                  )}
+                  {armedTrapMeta && (
+                    <span
+                      className={`px-1 py-0.5 rounded border text-[7px] sm:text-[8px] font-mono font-black ${armedTrapMeta.accentClass}`}
+                      title={armedTrapMeta.summary}
+                    >
+                      {armedTrapMeta.shortLabel}
                     </span>
                   )}
                   {Boolean(state.stealthTurns && state.stealthTurns > 0) && (
@@ -1265,6 +1310,92 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                   &ldquo;{bossTaunt}&rdquo;
                 </p>
               )}
+
+              {/* INTERACTIVE 3-LANE SANCTUARY BOARD CONTROL STRIP (Click or Z/X/C to target lane) */}
+              {!relicChoices && !showTagPicker && (
+                <div className="w-full max-w-[390px] mt-0.5">
+                  <div className="grid grid-cols-3 gap-1">
+                    {BOARD_LANES_META.map((lane) => {
+                      const owner = boardLanes[lane.id];
+                      const isTarget = activeLaneIndex === lane.id;
+                      const isBossContesting = bossTargetLane === lane.id && owner !== 'CORRUPTED' && !bossImmobilized;
+                      return (
+                        <button
+                          key={lane.id}
+                          type="button"
+                          disabled={isAnimating || isDodging}
+                          onClick={() => onSelectLane && onSelectLane(lane.id)}
+                          title={`${lane.name} (${owner}) — Held: ${lane.heroPerk} | Corrupted: ${lane.corruptedRisk} · Key: ${lane.hotkey}`}
+                          className={`relative px-1.5 py-1 rounded-lg border text-left transition cursor-pointer disabled:opacity-60 ${
+                            isTarget
+                              ? owner === 'CORRUPTED'
+                                ? 'bg-[#2a0c1d] border-amber-300 ring-1 ring-amber-300/80 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+                                : 'bg-[#122042] border-cyan-300 ring-1 ring-cyan-300/80 shadow-[0_0_12px_rgba(34,211,238,0.4)]'
+                              : owner === 'HERO'
+                              ? 'bg-[#19160a]/90 border-amber-400/55 hover:border-amber-300'
+                              : owner === 'CORRUPTED'
+                              ? 'bg-[#210b16]/90 border-rose-500/60 hover:border-rose-300'
+                              : 'bg-[#0a1026]/90 border-slate-700/80 hover:border-cyan-400/70'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 text-[8px] sm:text-[9px] font-mono font-black leading-none">
+                            <span className="truncate text-white">
+                              {lane.name}
+                            </span>
+                            <span
+                              className={`shrink-0 ${
+                                owner === 'HERO'
+                                  ? 'text-amber-300'
+                                  : owner === 'CORRUPTED'
+                                  ? 'text-rose-300'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {owner === 'HERO' ? 'HELD' : owner === 'CORRUPTED' ? 'RIFT' : 'OPEN'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1 mt-0.5 text-[7px] sm:text-[8px] font-mono leading-none">
+                            <span
+                              className={`truncate ${
+                                owner === 'CORRUPTED'
+                                  ? 'text-rose-200 font-bold'
+                                  : owner === 'HERO'
+                                  ? 'text-emerald-300 font-bold'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {isTarget && owner === 'CORRUPTED'
+                                ? 'PURIFY +160'
+                                : isTarget && owner === 'HERO'
+                                ? '+15% SURGE'
+                                : owner === 'CORRUPTED'
+                                ? lane.shortRiskTag
+                                : lane.shortHeroTag}
+                            </span>
+                            <span className="hidden sm:inline text-slate-400 shrink-0">
+                              {isBossContesting ? '⚠️' : lane.hotkey}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(boardMods.hasDominion || armedTrapMeta) && (
+                    <div className="flex items-center justify-center gap-2 mt-0.5 text-[8px] sm:text-[9px] font-mono">
+                      {boardMods.hasDominion && (
+                        <span className="text-amber-300 font-black">
+                          DOMINION 3/3 · +25% All DMG · +120 Aegis/T
+                        </span>
+                      )}
+                      {armedTrapMeta && (
+                        <span className="text-cyan-300 font-bold">
+                          {armedTrapMeta.name} Ready
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* MIDDLE STAGE: Relic Draft OR Inline Shield Parry OR 3D Hologram Card Inspector */}
@@ -1330,6 +1461,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                     <DodgeBar
                       incomingDamage={pendingEnemyDamage}
                       inline={true}
+                      targetLaneName={BOARD_LANES_META[bossTargetLane]?.name}
+                      armedTrapLabel={armedTrapMeta?.shortLabel || null}
                       onEnableAutoGuard={onToggleAutoGuard}
                       onDodgeComplete={onDodgeComplete}
                     />
